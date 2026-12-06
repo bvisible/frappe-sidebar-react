@@ -936,6 +936,57 @@ function appIconOf(boot, app) {
   return themeIconFor(boot, app.name) || (boot && boot.neoffice_app_icons ? void 0 : app.logo);
 }
 
+// src/phoneLoader.ts
+var CLIENT2 = /^\/assets\/neoffice_theme\/js\/neo_phone\.js(\?v=[\w.-]+)?$/;
+function phoneScript(win) {
+  const conf = win.frappe?.boot?.neo_phone;
+  if (!conf || !conf.enabled || typeof conf.script !== "string") return null;
+  return CLIENT2.test(conf.script) ? conf.script : null;
+}
+var CONFIG2 = "/api/method/neoffice_theme.neoffice_theme.twilio_client.phone_client_config";
+async function askConfig2(win) {
+  let conf = null;
+  try {
+    const response = await win.fetch(CONFIG2, { credentials: "same-origin", headers: { Accept: "application/json" } });
+    const message = response.ok ? (await response.json()).message : null;
+    if (message && typeof message === "object") conf = message;
+  } catch {
+  }
+  win.frappe = win.frappe || {};
+  win.frappe.boot = win.frappe.boot || {};
+  win.frappe.boot.neo_phone = conf;
+}
+function loadPhone(win = window) {
+  if (win.neo_phone) return Promise.resolve(win.neo_phone);
+  if (win.neoPhoneLoading) return win.neoPhoneLoading;
+  const user = win.frappe?.boot?.user;
+  const desk = !user || user.name !== "Guest" && !user.portal;
+  if (!desk) return Promise.resolve(null);
+  if (win.frappe?.boot?.neo_phone === void 0 && win.fetch) {
+    win.neoPhoneLoading = askConfig2(win).then(() => {
+      win.neoPhoneLoading = void 0;
+      return loadScript3(win);
+    });
+    return win.neoPhoneLoading;
+  }
+  return loadScript3(win);
+}
+function loadScript3(win) {
+  const src = phoneScript(win);
+  if (!src) return Promise.resolve(null);
+  win.neoPhoneLoading = new Promise((resolve) => {
+    const script = win.document.createElement("script");
+    script.src = src;
+    script.onload = () => resolve(win.neo_phone || null);
+    script.onerror = () => {
+      win.neoPhoneLoading = void 0;
+      resolve(null);
+    };
+    win.document.head.appendChild(script);
+  });
+  return win.neoPhoneLoading;
+}
+
 // src/pageNav.ts
 var pageNavFeatures = Object.freeze(["dock", "search"]);
 var ON_DESK_16 = /^\/desk(\/|$)/;
@@ -1758,6 +1809,9 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
   }, []);
   (0, import_react3.useEffect)(() => {
     void loadAssist();
+  }, []);
+  (0, import_react3.useEffect)(() => {
+    void loadPhone();
   }, []);
   (0, import_react3.useEffect)(() => {
     document.body.classList.toggle("simplified_view", isSimple);
