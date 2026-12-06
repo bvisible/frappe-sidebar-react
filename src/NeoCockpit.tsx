@@ -46,6 +46,8 @@ import { NoraOrbIcon } from './noraOrb'
 import { appIconOf, keepNeofficeTab, themeIconFor } from './neofficeTab'
 // //// Neoffice — remote assistance on every surface (src/assistLoader.ts) ////
 import { loadAssist } from './assistLoader'
+//// Neoffice — the call card on every surface (src/phoneLoader.ts, 06.12.2026)
+import { loadPhone } from './phoneLoader'
 //// Neoffice — the navigation a desk page lends the cockpit (src/pageNav.ts, Neodesk plan W1), with its row of icons and
 //// its search box (21.10.2026)
 //// Neoffice — deskPath, deskRouter: the address in the /app spelling on Frappe 16 too (/desk, a shell in front of the page)
@@ -679,6 +681,10 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
     // follows its tab from the desk to Drive and back, and an invitation reaches the user wherever they are. The desk
     // loads it itself (this is then a no-op); a standalone app gets it here, when the boot says it is set up. ////
     useEffect(() => { void loadAssist() }, [])
+    // //// Neoffice — the call card: a call rings and is answered on every page that wears the cockpit, Drive, CRM,
+    // Helpdesk or Raven as the desk (the desk loads it itself: this is then a no-op). Only for a person the boot says has
+    // a phone (neoffice_theme twilio_client.extend_phone_bootinfo). ////
+    useEffect(() => { void loadPhone() }, [])
     // mark the body so the desk (page titles) and CSS can react to the mode
     useEffect(() => { document.body.classList.toggle('simplified_view', isSimple) }, [isSimple])
     // Cockpit colour mode is AUTHORITATIVE: set Frappe's OWN data-theme-mode (the
