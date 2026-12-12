@@ -1388,6 +1388,25 @@ function topUnseen(seen, count, phase = "live") {
 }
 
 // src/menuTabs.ts
+var AUTO_TABS_ROWS = 10;
+function roomForTabs(input) {
+  return input.used + input.rows * input.pitch <= input.available;
+}
+var OPEN_KEY = "neocockpit-tabs-open";
+function keptOpenTabs(storage) {
+  try {
+    return storage?.getItem(OPEN_KEY) || "";
+  } catch {
+    return "";
+  }
+}
+function keepOpenTabs(storage, entry) {
+  try {
+    if (entry) storage?.setItem(OPEN_KEY, entry);
+    else storage?.removeItem(OPEN_KEY);
+  } catch {
+  }
+}
 var MEMBERS = ["now", "set", "of", "go", "here", "drawn"];
 function menuTabsApi(win) {
   const api2 = win?.neoffice_tabs;
@@ -2577,13 +2596,29 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
   const modeHelp = tr("Simple shows the essentials of every day, without distraction: a few spaces in everyday words, short lists and forms. Advanced shows all of Neoffice, for the settings and the rare cases. Your choice is kept on your account.");
   const simpleSpaceActive = (sp) => !mySpaceActive && (tabSpaceApp ? tabSpaceApp === sp.app : route.split(/[?#]/)[0] === sp.route);
   const glowActive = !glowOn ? null : isSimple ? (simpleSpaces || []).find(simpleSpaceActive)?.app ?? null : activeGroupName || null;
-  const listsTabs = Boolean(tabsApi) && tabsPlace !== "top" && !moduleMode;
+  const [autoRoom, setAutoRoom] = useState3(false);
+  const navRef = useRef2(null);
+  const listsTabs = Boolean(tabsApi) && tabsPlace !== "top" && !moduleMode && (tabsPlace !== "auto" || autoRoom);
   const entryOnScreen = (isSimple ? (simpleSpaces || []).find(simpleSpaceActive)?.app : activeGroupName) || "";
   const tabbedEntries = !listsTabs ? [] : isSimple ? (simpleSpaces || []).filter((sp) => sp.kind !== "application").map((sp) => sp.app) : !twoLevels ? [] : menuGroups.filter((g) => tabbedApps.has(g.app.app_name) && (!folds(g.app.app_name) || othersShown)).map((g) => g.app.app_name);
   const hasTabList = (entry) => tabbedEntries.includes(entry);
   useEffect3(() => {
-    setTabsOpen(entryOnScreen);
-  }, [entryOnScreen, listsTabs]);
+    setTabsOpen(tabsPlace === "auto" ? keptOpenTabs(typeof localStorage === "undefined" ? null : localStorage) : entryOnScreen);
+  }, [entryOnScreen, listsTabs, tabsPlace]);
+  const screenHeight = typeof window === "undefined" ? 0 : window.innerHeight;
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    const first = nav?.firstElementChild;
+    const last = nav?.lastElementChild;
+    if (!tabsApi || tabsPlace !== "auto" || !nav || !first || !last) {
+      setAutoRoom(false);
+      return;
+    }
+    const open = nav.querySelector(".nc-tablist");
+    const row = nav.querySelector(".nc-navitem");
+    const used = last.getBoundingClientRect().bottom - first.getBoundingClientRect().top - (open ? open.getBoundingClientRect().height : 0);
+    setAutoRoom(roomForTabs({ available: nav.clientHeight, used, rows: AUTO_TABS_ROWS, pitch: (row ? row.offsetHeight : 34) + 2.5 }));
+  }, [tabsApi, tabsPlace, route, expanded, narrow, phone, isSimple, customizing, menuGroups.length, tabsOpen, screenHeight]);
   const tabsDrawn = unfoldable({ place: tabsPlace, menuOpen: !narrow && expanded, phone, ownNav: surfaceNavActive(), entries: tabbedEntries }).join("\n");
   useEffect3(() => {
     const api2 = env === "desk" ? menuTabsApi(window) : null;
@@ -2610,6 +2645,13 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
     setMobileOpen(false);
     tabsApi?.go(space, key);
   };
+  const tabsAutoOn = Boolean(boot?.neo_tabs_auto);
+  const tabsChoices = [
+    ...tabsAutoOn ? [["auto", tr("Auto", void 0, "Place of the tabs"), tr("The tabs of a space stay above its page. A caret in the menu unfolds them there too, when the list fits.")]] : [],
+    ["top", tr("Above", void 0, "Place of the tabs"), tr("The tabs of a space are above its page.")],
+    ["menu", tr("Menu", void 0, "Place of the tabs"), tr("The tabs of a space unfold in the menu, and leave its page. On a phone or with the menu folded, they come back above the page.")],
+    ...tabsAutoOn ? [] : [["both", tr("Both", void 0, "Place of the tabs"), tr("The tabs of a space are above its page and unfold in the menu.")]]
+  ];
   const tabCaret = (entry, label) => {
     const open = tabsOpen === entry;
     const says = open ? tr("Hide the tabs of {0}", [label]) : tr("Show the tabs of {0}", [label]);
@@ -2624,6 +2666,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
         onClick: (e) => {
           closeMenus();
           setTabsOpen(open ? "" : entry);
+          if (tabsPlace === "auto") keepOpenTabs(typeof localStorage === "undefined" ? null : localStorage, open ? "" : entry);
           const group = e.currentTarget.closest(".nc-group");
           if (!open && group) setTimeout(() => group.scrollIntoView({ block: "nearest", behavior: "smooth" }), 120);
         },
@@ -3626,7 +3669,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
               ]
             }
           ),
-          /* @__PURE__ */ jsxs2("nav", { className: "nc-nav", style: { marginTop: 4 }, children: [
+          /* @__PURE__ */ jsxs2("nav", { className: "nc-nav", ref: navRef, style: { marginTop: 4 }, children: [
             customizing && exp && customizePanel(),
             !(customizing && exp) && (!isSimple || simpleSpaces) && !surfaceNavActive() && !moduleMode && mySpace && /* @__PURE__ */ jsxs2(
               "a",
@@ -4132,11 +4175,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
           ] }),
           tabsApi && /* @__PURE__ */ jsxs2("div", { className: "nc-drow", children: [
             /* @__PURE__ */ jsx3("span", { className: "lbl", children: tr("Tabs", void 0, "Sidebar settings") }),
-            /* @__PURE__ */ jsx3("div", { className: "nc-mode", "data-track": "tabs", role: "group", "aria-label": tr("Place of the tabs"), children: [
-              ["top", tr("Above", void 0, "Place of the tabs"), tr("The tabs of a space are above its page.")],
-              ["menu", tr("Menu", void 0, "Place of the tabs"), tr("The tabs of a space unfold in the menu, and leave its page. On a phone or with the menu folded, they come back above the page.")],
-              ["both", tr("Both", void 0, "Place of the tabs"), tr("The tabs of a space are above its page and unfold in the menu.")]
-            ].map(([value, label, sub]) => /* @__PURE__ */ jsx3(
+            /* @__PURE__ */ jsx3("div", { className: "nc-mode", "data-track": "tabs", role: "group", "aria-label": tr("Place of the tabs"), children: tabsChoices.map(([value, label, sub]) => /* @__PURE__ */ jsx3(
               "button",
               {
                 className: cn(tabsPlace === value && "on"),
