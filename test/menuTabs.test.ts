@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { AUTO_TABS_ROWS, keepOpenTabs, keptOpenTabs, menuTabsApi, roomForTabs, tabsOf, unfoldable, type MenuTabs } from '../src/menuTabs.ts'
+import { keepOpenTabs, keptOpenTabs, longestTabList, menuTabsApi, roomForTabs, tabClickGuarded, tabsOf, unfoldable, type MenuTabs } from '../src/menuTabs.ts'
 
 const css = readFileSync(new URL('../src/cockpit.css', import.meta.url), 'utf8')
 const source = readFileSync(new URL('../src/NeoCockpit.tsx', import.meta.url), 'utf8')
@@ -84,10 +84,10 @@ test('« Display » offers Auto, Above and Menu where the site has « auto » on
 test('« auto » keeps the bar and unfolds a list only where it fits the column: one test for the whole menu, never per space', () => {
     // Salon: 4 lines, 1 separator, its 8 tabs. Measured on osiris: 449 px, and a column of 477 px at the smallest screen
     assert.equal(roomForTabs({ available: 477, used: 4 * 37 + 13 + 0, rows: 8, pitch: 36.5 }), true)
-    // the 9-entry menu and the longest list (10 rows): 715 px, which fits a 1080 px screen (789) and not a 900 px one (609)
+    // the 9-entry menu and a list of 10 rows: 715 px, which fits a 1080 px screen (789) and not a 900 px one (609)
     const used = 9 * 37 + 2 * 13 + 24
-    assert.equal(roomForTabs({ available: 789, used, rows: AUTO_TABS_ROWS, pitch: 36.5 }), true)
-    assert.equal(roomForTabs({ available: 609, used, rows: AUTO_TABS_ROWS, pitch: 36.5 }), false)
+    assert.equal(roomForTabs({ available: 789, used, rows: 10, pitch: 36.5 }), true)
+    assert.equal(roomForTabs({ available: 609, used, rows: 10, pitch: 36.5 }), false)
     // exactly full still fits
     assert.equal(roomForTabs({ available: 100, used: 50, rows: 1, pitch: 50 }), true)
     assert.equal(roomForTabs({ available: 100, used: 50, rows: 1, pitch: 50.5 }), false)
@@ -124,4 +124,42 @@ test('« auto » leaves the bar on every page, as « above » does', () => {
         assert.deepEqual(unfoldable({ place: 'auto', menuOpen, phone: false, ownNav: false, entries: [] }), [])
     }
     assert.deepEqual(unfoldable({ place: 'auto', menuOpen: true, phone: false, ownNav: false, entries: ['Commercial'] }), ['Commercial'])
+})
+
+// Jérémy, 12.12.2026, after the screen test: « jamais un menu qui défile ni "Mon espace" qui sort ». The test of 10 fixed rows let a
+// 17-row list (Finance, for an accountant) overflow the column by 107 px at 1080 px.
+const listOf = (entry: string, rows: number): MenuTabs => ({ entry, space: entry, items: Array.from({ length: rows }, (_, i) => ({ key: `t${i}`, label: `Tab ${i}` })) })
+
+test('the rows kept room for are those of the longest list among the spaces the account sees, never a fixed number', () => {
+    const read = { Commercial: listOf('Commercial', 10), Finance: listOf('Finance', 17), Settings: listOf('Settings', 5) }
+    assert.equal(longestTabList(['Commercial', 'Finance', 'Settings'], null, read), 17)
+    assert.equal(longestTabList(['Commercial', 'Settings'], null, read), 10, 'a space the menu does not list does not count')
+    // the page on screen says its own list, with its tab lit: that one counts
+    assert.equal(longestTabList(['Commercial'], listOf('Commercial', 12), {}), 12)
+    // a list not read yet: unknown, so no caret until every list is known (a caret drawn then taken away is a menu that jumps)
+    assert.equal(longestTabList(['Commercial', 'Finance'], null, { Commercial: listOf('Commercial', 10) }), null)
+    assert.equal(longestTabList([], null, {}), 0)
+    // the account of the screen test: 275 px of menu, 17 rows of 36.5 px, a column of 789 px (1080 px screen) or 900 px
+    assert.equal(roomForTabs({ available: 789, used: 275, rows: 17, pitch: 36.5 }), false)
+    assert.equal(roomForTabs({ available: 900, used: 275, rows: 17, pitch: 36.5 }), true)
+    assert.doesNotMatch(source, /AUTO_TABS_ROWS/)
+    assert.match(source, /longestTabList\(/)
+})
+
+test('every list is read once the menu is in « auto », so that the test is made on the real lists', () => {
+    const auto = source.slice(source.indexOf('const [autoRoom'), source.indexOf('const closeMenus'))
+    assert.match(auto, /tabsApi\.of\(entry\)/)
+    assert.match(auto, /tabLists/)
+})
+
+test('a tab clicked within half a second of the caret that opened its list is not followed: the list moved under the pointer', () => {
+    assert.equal(tabClickGuarded(1000, 1100), true)
+    assert.equal(tabClickGuarded(1000, 1499), true)
+    assert.equal(tabClickGuarded(1000, 1500), false)
+    assert.equal(tabClickGuarded(0, 99999), false, 'a list nobody opened by its caret is never guarded')
+    const open = source.slice(source.indexOf('const openTab'), source.indexOf('//// Neoffice — the track of'))
+    assert.match(open, /tabClickGuarded\(/)
+    // the menu moves in the frame of the click, never half a second later under the pointer
+    const caret = source.slice(source.indexOf('const tabCaret'), source.indexOf('const tabList'))
+    assert.doesNotMatch(caret, /setTimeout|behavior: 'smooth'/)
 })

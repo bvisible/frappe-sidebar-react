@@ -9,12 +9,33 @@
 // the list fits the column (roomForTabs): a menu too full for it is the menu of « top », the bar does it all.
 export type TabsPlace = 'top' | 'menu' | 'both' | 'auto'
 
-/** How many rows of tabs the menu keeps room for under an entry, to put a caret on its spaces: the longest list of ours has ten. */
-export const AUTO_TABS_ROWS = 10
+//// Neoffice — the room is kept for the longest list THE ACCOUNT has among the spaces the menu lists (Jérémy, 12.12.2026, after the screen test:
+//// « jamais un menu qui défile »). A fixed ten rows was wrong for an accountant, whose Finance has seventeen: with it open the column
+//// overflowed by 107 px at a 1080 px screen. A list not read yet makes the count unknown, so the carets wait for every list rather
+//// than being drawn and taken away.
+/** The rows of the longest list among `entries`, or null while one of them has not been read. */
+export function longestTabList(entries: string[], here: MenuTabs | null, read: Record<string, MenuTabs>): number | null {
+    let rows = 0
+    for (const entry of entries) {
+        const list = tabsOf(entry, here, read)
+        if (!list) return null
+        rows = Math.max(rows, list.items.length)
+    }
+    return rows
+}
 
-/** Whether the unfolded list fits the column: what the menu takes without any list open, and the rows of the longest one, against
- *  the room the column has. Measured once for the whole menu, never space by space: a caret on a space and none on the next is
- *  not a menu. */
+/** How long the tabs of a list that a caret has just opened ignore a click: the list pushed what was under the pointer down, and a
+ *  second click aimed at a caret, made before the eye followed, landed on a tab and left the page (neoffice-tester, 12.12). */
+export const TAB_GUARD_MS = 500
+
+/** Whether a click on a tab comes too soon after the caret click at `armedAt` (0: no caret was clicked). */
+export function tabClickGuarded(armedAt: number, now: number): boolean {
+    return armedAt > 0 && now - armedAt < TAB_GUARD_MS
+}
+
+/** Whether the unfolded list fits the column: what the menu takes without any list open, and the rows of the longest list of the
+ *  account (`longestTabList`), against the room the column has. Measured once for the whole menu, never space by space: a caret on
+ *  a space and none on the next is not a menu. */
 export function roomForTabs(input: { available: number; used: number; rows: number; pitch: number }): boolean {
     return input.used + input.rows * input.pitch <= input.available
 }

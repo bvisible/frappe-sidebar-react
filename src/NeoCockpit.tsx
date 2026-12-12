@@ -66,7 +66,7 @@ import { runUserMenuEntry, userMenuEntries, type UserMenuBoot } from './userMenu
 //// Neoffice — the glow of a space's entry instead of a number (neo_sidebar_signal; Jérémy, 20.11.2026)
 import { afterPageChange, afterSignals, countIn, glowWords, lit, toMarkSeen, topUnseen, ARRIVAL_MS, type Glows, type SpaceSignals, type TopPhase } from './spaceSignals'
 //// Neoffice — the tabs of a space listed under its entry, at the reader's choice (24.11.2026)
-import { AUTO_TABS_ROWS, keepOpenTabs, keptOpenTabs, menuTabsApi, roomForTabs, tabsOf, unfoldable, type MenuTabs, type TabsPlace } from './menuTabs'
+import { keepOpenTabs, keptOpenTabs, longestTabList, menuTabsApi, roomForTabs, tabClickGuarded, tabsOf, unfoldable, type MenuTabs, type TabsPlace } from './menuTabs'
 import './cockpit.css'
 
 // Custom SVG icon for Fiduciary (not in lucide-react)
@@ -1512,11 +1512,34 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
     //// for the whole menu; the list stays closed until the reader opens it, and stays as they left it.
     const [autoRoom, setAutoRoom] = useState(false)
     const navRef = useRef<HTMLElement | null>(null)
-    const listsTabs = Boolean(tabsApi) && tabsPlace !== 'top' && !moduleMode && (tabsPlace !== 'auto' || autoRoom)
+    const tabsListed = Boolean(tabsApi) && tabsPlace !== 'top' && !moduleMode
+    const listsTabs = tabsListed && (tabsPlace !== 'auto' || autoRoom)
     const entryOnScreen = (isSimple ? (simpleSpaces || []).find(simpleSpaceActive)?.app : activeGroupName) || ''
-    const tabbedEntries = !listsTabs ? []
+    //// the spaces of the account that have tabs and that the menu lists, whether or not a caret is drawn for them yet
+    const tabbedCandidates = !tabsListed ? []
         : isSimple ? (simpleSpaces || []).filter(sp => (sp as { kind?: string }).kind !== 'application').map(sp => sp.app)
             : !twoLevels ? [] : menuGroups.filter(g => tabbedApps.has(g.app.app_name) && (!folds(g.app.app_name) || othersShown)).map(g => g.app.app_name)
+    const tabbedEntries = listsTabs ? tabbedCandidates : []
+    //// Neoffice — « auto » keeps room for the LONGEST list of these spaces (12.12.2026, neoffice-tester: with a fixed ten rows, the
+    //// seventeen of an accountant's Finance overflowed the column). Every list is read once, so that the test is made on the real
+    //// lists; an entry that has none counts for none. The caret waits for them: never drawn, then taken away.
+    const [noList, setNoList] = useState<Record<string, true>>({})
+    const askedLists = useRef<Set<string>>(new Set())
+    const candidatesKey = tabbedCandidates.join('\n')
+    useEffect(() => {
+        if (!tabsApi || tabsPlace !== 'auto') return
+        for (const entry of candidatesKey ? candidatesKey.split('\n') : []) {
+            if (askedLists.current.has(entry)) continue
+            askedLists.current.add(entry)
+            tabsApi.of(entry)
+                .then(list => { if (list) setTabLists(known => ({ ...known, [list.entry]: list })); else setNoList(none => ({ ...none, [entry]: true })) })
+                .catch(() => setNoList(none => ({ ...none, [entry]: true })))
+        }
+    }, [tabsApi, tabsPlace, candidatesKey])
+    const tabRowsToKeep = tabsPlace === 'auto' ? longestTabList(tabbedCandidates.filter(entry => !noList[entry]), tabsHere, tabLists) : null
+    //// a caret click arms the guard of the tabs (a tab is not followed for half a second), and the menu then moves once, in its frame
+    const tabsArmed = useRef(0)
+    const scrollToOpened = useRef(false)
     const hasTabList = (entry: string) => tabbedEntries.includes(entry)
     useEffect(() => { setTabsOpen(tabsPlace === 'auto' ? keptOpenTabs(typeof localStorage === 'undefined' ? null : localStorage) : entryOnScreen) }, [entryOnScreen, listsTabs, tabsPlace])
     //// the room the column has, read at each drawing of the menu (a change of page, of mode, of display): no watcher on the window
@@ -1525,12 +1548,20 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
         const nav = navRef.current
         const first = nav?.firstElementChild as HTMLElement | null | undefined
         const last = nav?.lastElementChild as HTMLElement | null | undefined
-        if (!tabsApi || tabsPlace !== 'auto' || !nav || !first || !last) { setAutoRoom(false); return }
+        if (!tabsApi || tabsPlace !== 'auto' || !nav || !first || !last || tabRowsToKeep === null) { setAutoRoom(false); return }
         const open = nav.querySelector<HTMLElement>('.nc-tablist')
         const row = nav.querySelector<HTMLElement>('.nc-navitem')
         const used = last.getBoundingClientRect().bottom - first.getBoundingClientRect().top - (open ? open.getBoundingClientRect().height : 0)
-        setAutoRoom(roomForTabs({ available: nav.clientHeight, used, rows: AUTO_TABS_ROWS, pitch: (row ? row.offsetHeight : 34) + 2.5 }))
-    }, [tabsApi, tabsPlace, route, expanded, narrow, phone, isSimple, customizing, menuGroups.length, tabsOpen, screenHeight])
+        setAutoRoom(roomForTabs({ available: nav.clientHeight, used, rows: tabRowsToKeep, pitch: (row ? row.offsetHeight : 34) + 2.5 }))
+    }, [tabsApi, tabsPlace, route, expanded, narrow, phone, isSimple, customizing, menuGroups.length, tabsOpen, screenHeight, tabRowsToKeep])
+    //// the list a caret opened is brought into sight in the frame of the click, not half a second later under the pointer
+    useLayoutEffect(() => {
+        if (!scrollToOpened.current || !tabsOpen || typeof document === 'undefined') return
+        const group = document.querySelector('aside.nc-side.responsive .nc-caret-btn.open')?.closest('.nc-group')
+        if (!group || !group.querySelector('.nc-tablist')) return
+        scrollToOpened.current = false
+        group.scrollIntoView({ block: 'nearest' })
+    }, [tabsOpen, tabLists, tabsHere])
     const tabsDrawn = unfoldable({ place: tabsPlace, menuOpen: !narrow && expanded, phone, ownNav: surfaceNavActive(), entries: tabbedEntries }).join('\n')
     useEffect(() => {
         const api = env === 'desk' ? menuTabsApi(window) : null
@@ -1553,12 +1584,14 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
         if (!plainClick(e)) return
         e.preventDefault()
         e.stopPropagation()
+        //// the list moved under the pointer when its caret was clicked: a click made before the eye followed is not a tab's
+        if (tabClickGuarded(tabsArmed.current, Date.now())) return
         closeMenus()
         setMobileOpen(false)
         tabsApi?.go(space, key)
     }
     //// Neoffice — the track of « Display »: with « auto » on the site it is Auto · Above · Menu, « Both » being what Auto does once
-    //// the reader opens a caret (a person who chose it keeps it, lit nowhere); without, the three of 24.11.
+    //// the reader opens a caret (the theme reads a kept « Both » as Auto, so the lit word is the one at work); without, the three of 24.11.
     const tabsAutoOn = Boolean((boot as unknown as { neo_tabs_auto?: unknown } | undefined)?.neo_tabs_auto)
     const tabsChoices: ReadonlyArray<readonly [TabsPlace, string, string]> = [
         ...(tabsAutoOn ? [['auto', tr('Auto', undefined, 'Place of the tabs'), tr('The tabs of a space stay above its page. A caret in the menu unfolds them there too, when the list fits.')] as const] : []),
@@ -1571,12 +1604,12 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
         const says = open ? tr('Hide the tabs of {0}', [label]) : tr('Show the tabs of {0}', [label])
         return (
             <button type="button" className={cn('nc-caret-btn', open && 'open')} aria-expanded={open} aria-label={says} title={says}
-                onClick={(e) => {
+                onClick={() => {
                     closeMenus()
+                    tabsArmed.current = Date.now()
+                    scrollToOpened.current = !open
                     setTabsOpen(open ? '' : entry)
                     if (tabsPlace === 'auto') keepOpenTabs(typeof localStorage === 'undefined' ? null : localStorage, open ? '' : entry)
-                    const group = e.currentTarget.closest('.nc-group')
-                    if (!open && group) setTimeout(() => group.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 120)
                 }}>
                 <span className="nc-caret" aria-hidden="true" />
             </button>
