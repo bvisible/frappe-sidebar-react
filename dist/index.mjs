@@ -1388,7 +1388,19 @@ function topUnseen(seen, count, phase = "live") {
 }
 
 // src/menuTabs.ts
-var AUTO_TABS_ROWS = 10;
+function longestTabList(entries, here, read) {
+  let rows = 0;
+  for (const entry of entries) {
+    const list = tabsOf(entry, here, read);
+    if (!list) return null;
+    rows = Math.max(rows, list.items.length);
+  }
+  return rows;
+}
+var TAB_GUARD_MS = 500;
+function tabClickGuarded(armedAt, now) {
+  return armedAt > 0 && now - armedAt < TAB_GUARD_MS;
+}
 function roomForTabs(input) {
   return input.used + input.rows * input.pitch <= input.available;
 }
@@ -2598,9 +2610,28 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
   const glowActive = !glowOn ? null : isSimple ? (simpleSpaces || []).find(simpleSpaceActive)?.app ?? null : activeGroupName || null;
   const [autoRoom, setAutoRoom] = useState3(false);
   const navRef = useRef2(null);
-  const listsTabs = Boolean(tabsApi) && tabsPlace !== "top" && !moduleMode && (tabsPlace !== "auto" || autoRoom);
+  const tabsListed = Boolean(tabsApi) && tabsPlace !== "top" && !moduleMode;
+  const listsTabs = tabsListed && (tabsPlace !== "auto" || autoRoom);
   const entryOnScreen = (isSimple ? (simpleSpaces || []).find(simpleSpaceActive)?.app : activeGroupName) || "";
-  const tabbedEntries = !listsTabs ? [] : isSimple ? (simpleSpaces || []).filter((sp) => sp.kind !== "application").map((sp) => sp.app) : !twoLevels ? [] : menuGroups.filter((g) => tabbedApps.has(g.app.app_name) && (!folds(g.app.app_name) || othersShown)).map((g) => g.app.app_name);
+  const tabbedCandidates = !tabsListed ? [] : isSimple ? (simpleSpaces || []).filter((sp) => sp.kind !== "application").map((sp) => sp.app) : !twoLevels ? [] : menuGroups.filter((g) => tabbedApps.has(g.app.app_name) && (!folds(g.app.app_name) || othersShown)).map((g) => g.app.app_name);
+  const tabbedEntries = listsTabs ? tabbedCandidates : [];
+  const [noList, setNoList] = useState3({});
+  const askedLists = useRef2(/* @__PURE__ */ new Set());
+  const candidatesKey = tabbedCandidates.join("\n");
+  useEffect3(() => {
+    if (!tabsApi || tabsPlace !== "auto") return;
+    for (const entry of candidatesKey ? candidatesKey.split("\n") : []) {
+      if (askedLists.current.has(entry)) continue;
+      askedLists.current.add(entry);
+      tabsApi.of(entry).then((list) => {
+        if (list) setTabLists((known) => ({ ...known, [list.entry]: list }));
+        else setNoList((none) => ({ ...none, [entry]: true }));
+      }).catch(() => setNoList((none) => ({ ...none, [entry]: true })));
+    }
+  }, [tabsApi, tabsPlace, candidatesKey]);
+  const tabRowsToKeep = tabsPlace === "auto" ? longestTabList(tabbedCandidates.filter((entry) => !noList[entry]), tabsHere, tabLists) : null;
+  const tabsArmed = useRef2(0);
+  const scrollToOpened = useRef2(false);
   const hasTabList = (entry) => tabbedEntries.includes(entry);
   useEffect3(() => {
     setTabsOpen(tabsPlace === "auto" ? keptOpenTabs(typeof localStorage === "undefined" ? null : localStorage) : entryOnScreen);
@@ -2610,15 +2641,22 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
     const nav = navRef.current;
     const first = nav?.firstElementChild;
     const last = nav?.lastElementChild;
-    if (!tabsApi || tabsPlace !== "auto" || !nav || !first || !last) {
+    if (!tabsApi || tabsPlace !== "auto" || !nav || !first || !last || tabRowsToKeep === null) {
       setAutoRoom(false);
       return;
     }
     const open = nav.querySelector(".nc-tablist");
     const row = nav.querySelector(".nc-navitem");
     const used = last.getBoundingClientRect().bottom - first.getBoundingClientRect().top - (open ? open.getBoundingClientRect().height : 0);
-    setAutoRoom(roomForTabs({ available: nav.clientHeight, used, rows: AUTO_TABS_ROWS, pitch: (row ? row.offsetHeight : 34) + 2.5 }));
-  }, [tabsApi, tabsPlace, route, expanded, narrow, phone, isSimple, customizing, menuGroups.length, tabsOpen, screenHeight]);
+    setAutoRoom(roomForTabs({ available: nav.clientHeight, used, rows: tabRowsToKeep, pitch: (row ? row.offsetHeight : 34) + 2.5 }));
+  }, [tabsApi, tabsPlace, route, expanded, narrow, phone, isSimple, customizing, menuGroups.length, tabsOpen, screenHeight, tabRowsToKeep]);
+  useLayoutEffect(() => {
+    if (!scrollToOpened.current || !tabsOpen || typeof document === "undefined") return;
+    const group = document.querySelector("aside.nc-side.responsive .nc-caret-btn.open")?.closest(".nc-group");
+    if (!group || !group.querySelector(".nc-tablist")) return;
+    scrollToOpened.current = false;
+    group.scrollIntoView({ block: "nearest" });
+  }, [tabsOpen, tabLists, tabsHere]);
   const tabsDrawn = unfoldable({ place: tabsPlace, menuOpen: !narrow && expanded, phone, ownNav: surfaceNavActive(), entries: tabbedEntries }).join("\n");
   useEffect3(() => {
     const api2 = env === "desk" ? menuTabsApi(window) : null;
@@ -2641,6 +2679,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
     if (!plainClick(e)) return;
     e.preventDefault();
     e.stopPropagation();
+    if (tabClickGuarded(tabsArmed.current, Date.now())) return;
     closeMenus();
     setMobileOpen(false);
     tabsApi?.go(space, key);
@@ -2663,12 +2702,12 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
         "aria-expanded": open,
         "aria-label": says,
         title: says,
-        onClick: (e) => {
+        onClick: () => {
           closeMenus();
+          tabsArmed.current = Date.now();
+          scrollToOpened.current = !open;
           setTabsOpen(open ? "" : entry);
           if (tabsPlace === "auto") keepOpenTabs(typeof localStorage === "undefined" ? null : localStorage, open ? "" : entry);
-          const group = e.currentTarget.closest(".nc-group");
-          if (!open && group) setTimeout(() => group.scrollIntoView({ block: "nearest", behavior: "smooth" }), 120);
         },
         children: /* @__PURE__ */ jsx3("span", { className: "nc-caret", "aria-hidden": "true" })
       }
