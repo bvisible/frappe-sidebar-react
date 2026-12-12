@@ -4,7 +4,31 @@
 // same function as the bar); the cockpit draws them, and says which entries unfold in the menu on screen, so that the bar only
 // leaves a page whose tabs the menu shows.
 
-export type TabsPlace = 'top' | 'menu' | 'both'
+//// Neoffice — « auto » (Jérémy, 12.12.2026): both at once, as he asked. The bar stays above every page, and the menu shows a caret
+// on a space with tabs that unfolds them under it, closed until the reader opens it, kept for them. The caret is there only where
+// the list fits the column (roomForTabs): a menu too full for it is the menu of « top », the bar does it all.
+export type TabsPlace = 'top' | 'menu' | 'both' | 'auto'
+
+/** How many rows of tabs the menu keeps room for under an entry, to put a caret on its spaces: the longest list of ours has ten. */
+export const AUTO_TABS_ROWS = 10
+
+/** Whether the unfolded list fits the column: what the menu takes without any list open, and the rows of the longest one, against
+ *  the room the column has. Measured once for the whole menu, never space by space: a caret on a space and none on the next is
+ *  not a menu. */
+export function roomForTabs(input: { available: number; used: number; rows: number; pitch: number }): boolean {
+    return input.used + input.rows * input.pitch <= input.available
+}
+
+const OPEN_KEY = 'neocockpit-tabs-open'
+
+/** The entry whose tabs the reader left open in « auto », or '' (closed). One list at a time, as in the other places. */
+export function keptOpenTabs(storage: Pick<Storage, 'getItem'> | undefined | null): string {
+    try { return storage?.getItem(OPEN_KEY) || '' } catch { return '' }
+}
+
+export function keepOpenTabs(storage: Pick<Storage, 'setItem' | 'removeItem'> | undefined | null, entry: string): void {
+    try { if (entry) storage?.setItem(OPEN_KEY, entry); else storage?.removeItem(OPEN_KEY) } catch { /* private mode: this page only */ }
+}
 
 /** One tab of a space, as its bar shows it. */
 export interface MenuTab {

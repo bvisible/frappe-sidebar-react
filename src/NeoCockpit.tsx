@@ -66,7 +66,7 @@ import { runUserMenuEntry, userMenuEntries, type UserMenuBoot } from './userMenu
 //// Neoffice — the glow of a space's entry instead of a number (neo_sidebar_signal; Jérémy, 20.11.2026)
 import { afterPageChange, afterSignals, countIn, glowWords, lit, toMarkSeen, topUnseen, ARRIVAL_MS, type Glows, type SpaceSignals, type TopPhase } from './spaceSignals'
 //// Neoffice — the tabs of a space listed under its entry, at the reader's choice (24.11.2026)
-import { menuTabsApi, tabsOf, unfoldable, type MenuTabs, type TabsPlace } from './menuTabs'
+import { AUTO_TABS_ROWS, keepOpenTabs, keptOpenTabs, menuTabsApi, roomForTabs, tabsOf, unfoldable, type MenuTabs, type TabsPlace } from './menuTabs'
 import './cockpit.css'
 
 // Custom SVG icon for Fiduciary (not in lucide-react)
@@ -1508,13 +1508,29 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
     //// Neoffice — the tabs of a space in the menu (src/menuTabs.ts, 24.11): the space on screen has its list open, another one
     //// opens by its caret, one at a time. The theme is told which entries unfold here, so that « Menu » takes the bar off the
     //// pages of those and no others.
-    const listsTabs = Boolean(tabsApi) && tabsPlace !== 'top' && !moduleMode
+    //// Neoffice — « auto » (12.12.2026): the caret is drawn only where the unfolded list fits the column, measured below once
+    //// for the whole menu; the list stays closed until the reader opens it, and stays as they left it.
+    const [autoRoom, setAutoRoom] = useState(false)
+    const navRef = useRef<HTMLElement | null>(null)
+    const listsTabs = Boolean(tabsApi) && tabsPlace !== 'top' && !moduleMode && (tabsPlace !== 'auto' || autoRoom)
     const entryOnScreen = (isSimple ? (simpleSpaces || []).find(simpleSpaceActive)?.app : activeGroupName) || ''
     const tabbedEntries = !listsTabs ? []
         : isSimple ? (simpleSpaces || []).filter(sp => (sp as { kind?: string }).kind !== 'application').map(sp => sp.app)
             : !twoLevels ? [] : menuGroups.filter(g => tabbedApps.has(g.app.app_name) && (!folds(g.app.app_name) || othersShown)).map(g => g.app.app_name)
     const hasTabList = (entry: string) => tabbedEntries.includes(entry)
-    useEffect(() => { setTabsOpen(entryOnScreen) }, [entryOnScreen, listsTabs])
+    useEffect(() => { setTabsOpen(tabsPlace === 'auto' ? keptOpenTabs(typeof localStorage === 'undefined' ? null : localStorage) : entryOnScreen) }, [entryOnScreen, listsTabs, tabsPlace])
+    //// the room the column has, read at each drawing of the menu (a change of page, of mode, of display): no watcher on the window
+    const screenHeight = typeof window === 'undefined' ? 0 : window.innerHeight
+    useLayoutEffect(() => {
+        const nav = navRef.current
+        const first = nav?.firstElementChild as HTMLElement | null | undefined
+        const last = nav?.lastElementChild as HTMLElement | null | undefined
+        if (!tabsApi || tabsPlace !== 'auto' || !nav || !first || !last) { setAutoRoom(false); return }
+        const open = nav.querySelector<HTMLElement>('.nc-tablist')
+        const row = nav.querySelector<HTMLElement>('.nc-navitem')
+        const used = last.getBoundingClientRect().bottom - first.getBoundingClientRect().top - (open ? open.getBoundingClientRect().height : 0)
+        setAutoRoom(roomForTabs({ available: nav.clientHeight, used, rows: AUTO_TABS_ROWS, pitch: (row ? row.offsetHeight : 34) + 2.5 }))
+    }, [tabsApi, tabsPlace, route, expanded, narrow, phone, isSimple, customizing, menuGroups.length, tabsOpen, screenHeight])
     const tabsDrawn = unfoldable({ place: tabsPlace, menuOpen: !narrow && expanded, phone, ownNav: surfaceNavActive(), entries: tabbedEntries }).join('\n')
     useEffect(() => {
         const api = env === 'desk' ? menuTabsApi(window) : null
@@ -1541,6 +1557,15 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
         setMobileOpen(false)
         tabsApi?.go(space, key)
     }
+    //// Neoffice — the track of « Display »: with « auto » on the site it is Auto · Above · Menu, « Both » being what Auto does once
+    //// the reader opens a caret (a person who chose it keeps it, lit nowhere); without, the three of 24.11.
+    const tabsAutoOn = Boolean((boot as unknown as { neo_tabs_auto?: unknown } | undefined)?.neo_tabs_auto)
+    const tabsChoices: ReadonlyArray<readonly [TabsPlace, string, string]> = [
+        ...(tabsAutoOn ? [['auto', tr('Auto', undefined, 'Place of the tabs'), tr('The tabs of a space stay above its page. A caret in the menu unfolds them there too, when the list fits.')] as const] : []),
+        ['top', tr('Above', undefined, 'Place of the tabs'), tr('The tabs of a space are above its page.')],
+        ['menu', tr('Menu', undefined, 'Place of the tabs'), tr('The tabs of a space unfold in the menu, and leave its page. On a phone or with the menu folded, they come back above the page.')],
+        ...(tabsAutoOn ? [] : [['both', tr('Both', undefined, 'Place of the tabs'), tr('The tabs of a space are above its page and unfold in the menu.')] as const]),
+    ]
     const tabCaret = (entry: string, label: string) => {
         const open = tabsOpen === entry
         const says = open ? tr('Hide the tabs of {0}', [label]) : tr('Show the tabs of {0}', [label])
@@ -1549,6 +1574,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
                 onClick={(e) => {
                     closeMenus()
                     setTabsOpen(open ? '' : entry)
+                    if (tabsPlace === 'auto') keepOpenTabs(typeof localStorage === 'undefined' ? null : localStorage, open ? '' : entry)
                     const group = e.currentTarget.closest('.nc-group')
                     if (!open && group) setTimeout(() => group.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 120)
                 }}>
@@ -2509,7 +2535,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
                 {/* navigation (workspaces, read-only — ADR-007).
                     Standalone surfaces: when their own module is selected the
                     nav renders contextNav (the app's native items). */}
-                <nav className="nc-nav" style={{ marginTop: 4 }}>
+                <nav className="nc-nav" ref={navRef} style={{ marginTop: 4 }}>
                     {/* //// My space: the home page as the reader's own board of widgets
                         (neoffice_theme my_space.py, which puts its route and icon in the boot),
                         first in the sidebar for the desk's users. Not in simplified mode, left
@@ -2954,11 +2980,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
                                     <div className="nc-drow">
                                         <span className="lbl">{tr('Tabs', undefined, 'Sidebar settings')}</span>
                                         <div className="nc-mode" data-track="tabs" role="group" aria-label={tr('Place of the tabs')}>
-                                            {([
-                                                ['top', tr('Above', undefined, 'Place of the tabs'), tr('The tabs of a space are above its page.')],
-                                                ['menu', tr('Menu', undefined, 'Place of the tabs'), tr('The tabs of a space unfold in the menu, and leave its page. On a phone or with the menu folded, they come back above the page.')],
-                                                ['both', tr('Both', undefined, 'Place of the tabs'), tr('The tabs of a space are above its page and unfold in the menu.')],
-                                            ] as const).map(([value, label, sub]) => (
+                                            {tabsChoices.map(([value, label, sub]) => (
                                                 <button key={value} className={cn(tabsPlace === value && 'on')} aria-pressed={tabsPlace === value}
                                                     {...tipProps(label, sub, true)} onClick={() => { hideTip(); tabsApi.set(value); setTabsPlace(value) }}>{label}</button>
                                             ))}
