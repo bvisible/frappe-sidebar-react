@@ -1395,6 +1395,10 @@ var TAB_GUARD_MS = 500;
 function tabClickGuarded(armedAt, now) {
   return armedAt > 0 && now - armedAt < TAB_GUARD_MS;
 }
+var RESTORE_SCROLL_MS = 5e3;
+function restoreScrollPending(armedAt, now) {
+  return armedAt > 0 && now - armedAt < RESTORE_SCROLL_MS;
+}
 var OPEN_KEY = "neocockpit-tabs-open";
 function keptOpenTabs(storage) {
   try {
@@ -2621,15 +2625,24 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
   const tabbedEntries = listsTabs ? tabbedCandidates : [];
   const tabsArmed = useRef2(0);
   const scrollToOpened = useRef2(false);
+  const restoreScroll = useRef2(0);
+  const restoredOnce = useRef2(false);
   const hasTabList = (entry) => tabbedEntries.includes(entry);
   useEffect3(() => {
-    setTabsOpen(tabsPlace === "auto" ? keptOpenTabs(typeof localStorage === "undefined" ? null : localStorage) : entryOnScreen);
+    const kept = tabsPlace === "auto" ? keptOpenTabs(typeof localStorage === "undefined" ? null : localStorage) : "";
+    if (kept && !restoredOnce.current) {
+      restoredOnce.current = true;
+      restoreScroll.current = Date.now();
+    }
+    setTabsOpen(tabsPlace === "auto" ? kept : entryOnScreen);
   }, [entryOnScreen, listsTabs, tabsPlace]);
   useLayoutEffect(() => {
-    if (!scrollToOpened.current || !tabsOpen || typeof document === "undefined") return;
+    const restoring = restoreScrollPending(restoreScroll.current, Date.now());
+    if (!scrollToOpened.current && !restoring || !tabsOpen || typeof document === "undefined") return;
     const group = document.querySelector("aside.nc-side.responsive .nc-caret-btn.open")?.closest(".nc-group");
     if (!group || !group.querySelector(".nc-tablist")) return;
     scrollToOpened.current = false;
+    restoreScroll.current = 0;
     group.scrollIntoView({ block: "nearest" });
   }, [tabsOpen, tabLists, tabsHere]);
   const tabsDrawn = unfoldable({ place: tabsPlace, menuOpen: !narrow && expanded, phone, ownNav: surfaceNavActive(), entries: tabbedEntries }).join("\n");
