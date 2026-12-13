@@ -26,6 +26,15 @@ export function tabClickGuarded(armedAt: number, now: number): boolean {
     return armedAt > 0 && now - armedAt < TAB_GUARD_MS
 }
 
+/** How long the list left open, restored at load, waits for its tabs to be read before it gives up being brought into sight. */
+export const RESTORE_SCROLL_MS = 5000
+
+/** Whether the list restored at load is still to be brought into sight: armed at `armedAt` (0: not armed), for a few seconds only,
+ *  so that a list read late never moves the menu on a later page. */
+export function restoreScrollPending(armedAt: number, now: number): boolean {
+    return armedAt > 0 && now - armedAt < RESTORE_SCROLL_MS
+}
+
 const OPEN_KEY = 'neocockpit-tabs-open'
 
 /** The entry whose tabs the reader left open in « auto », or '' (closed). One list at a time, as in the other places. */

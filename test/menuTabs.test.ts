@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { allListsRead, keepOpenTabs, keptOpenTabs, menuTabsApi, tabClickGuarded, tabsOf, unfoldable, type MenuTabs } from '../src/menuTabs.ts'
+import { allListsRead, keepOpenTabs, keptOpenTabs, menuTabsApi, RESTORE_SCROLL_MS, restoreScrollPending, tabClickGuarded, tabsOf, unfoldable, type MenuTabs } from '../src/menuTabs.ts'
 
 const css = readFileSync(new URL('../src/cockpit.css', import.meta.url), 'utf8')
 const source = readFileSync(new URL('../src/NeoCockpit.tsx', import.meta.url), 'utf8')
@@ -99,7 +99,8 @@ test('« auto » has no watcher on the window, and its open list is the reader\'
     const auto = source.slice(source.indexOf('const tabsListed'), source.indexOf('const closeMenus'))
     assert.doesNotMatch(auto, /ResizeObserver|MutationObserver|addEventListener\('resize'|setInterval/)
     // the list of the space on screen is not opened for the reader: closed until they open it
-    assert.match(source, /setTabsOpen\(tabsPlace === 'auto' \? keptOpenTabs\(/)
+    assert.match(source, /const kept = tabsPlace === 'auto' \? keptOpenTabs\(/)
+    assert.match(source, /setTabsOpen\(tabsPlace === 'auto' \? kept : entryOnScreen\)/)
     assert.match(source, /if \(tabsPlace === 'auto'\) keepOpenTabs\(/)
 })
 
@@ -154,4 +155,19 @@ test('a tab clicked within half a second of the caret that opened its list is no
     // the menu moves in the frame of the click, never half a second later under the pointer
     const caret = source.slice(source.indexOf('const tabCaret'), source.indexOf('const tabList'))
     assert.doesNotMatch(caret, /setTimeout|behavior: 'smooth'/)
+})
+
+test('the list left open is brought into sight at load, once, and only while its tabs are being read', () => {
+    // armed at the first restore of the kept entry, for a few seconds: a list that comes late never moves the menu at a later page
+    assert.equal(restoreScrollPending(0, 1_000_000), false)
+    assert.equal(restoreScrollPending(1_000_000, 1_000_000), true)
+    assert.equal(restoreScrollPending(1_000_000, 1_000_000 + RESTORE_SCROLL_MS - 1), true)
+    assert.equal(restoreScrollPending(1_000_000, 1_000_000 + RESTORE_SCROLL_MS), false)
+    // the restore arms it once (the first kept entry of the cockpit), the layout effect brings the list into sight and disarms it
+    assert.match(source, /const restoreScroll = useRef\(0\)/)
+    assert.match(source, /restoreScroll\.current = Date\.now\(\)/)
+    assert.match(source, /restoreScrollPending\(restoreScroll\.current, Date\.now\(\)\)/)
+    assert.match(source, /restoreScroll\.current = 0/)
+    // a caret click is the reader's own and keeps its own flag
+    assert.match(source, /scrollToOpened\.current = !open/)
 })

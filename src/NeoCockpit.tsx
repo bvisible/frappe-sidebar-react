@@ -66,7 +66,7 @@ import { runUserMenuEntry, userMenuEntries, type UserMenuBoot } from './userMenu
 //// Neoffice — the glow of a space's entry instead of a number (neo_sidebar_signal; Jérémy, 20.11.2026)
 import { afterPageChange, afterSignals, countIn, glowWords, lit, toMarkSeen, topUnseen, ARRIVAL_MS, type Glows, type SpaceSignals, type TopPhase } from './spaceSignals'
 //// Neoffice — the tabs of a space listed under its entry, at the reader's choice (24.11.2026)
-import { allListsRead, keepOpenTabs, keptOpenTabs, menuTabsApi, tabClickGuarded, tabsOf, unfoldable, type MenuTabs, type TabsPlace } from './menuTabs'
+import { allListsRead, keepOpenTabs, keptOpenTabs, menuTabsApi, restoreScrollPending, tabClickGuarded, tabsOf, unfoldable, type MenuTabs, type TabsPlace } from './menuTabs'
 import './cockpit.css'
 
 // Custom SVG icon for Fiduciary (not in lucide-react)
@@ -1540,14 +1540,26 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
     //// a caret click arms the guard of the tabs (a tab is not followed for half a second), and the menu then moves once, in its frame
     const tabsArmed = useRef(0)
     const scrollToOpened = useRef(false)
+    //// Neoffice — the list left open comes into sight at load too (neoffice-tester, 13.12): at the height of a laptop it was drawn far down
+    //// the column, under its own header at the bottom edge, and had to be scrolled to. Armed once, at the first restore of the kept entry
+    //// (the time it is armed at, 0 when not), and for a few seconds only: its tabs are read after the page, and a list read late must not
+    //// move the menu on a later page. A caret click keeps its own flag above.
+    const restoreScroll = useRef(0)
+    const restoredOnce = useRef(false)
     const hasTabList = (entry: string) => tabbedEntries.includes(entry)
-    useEffect(() => { setTabsOpen(tabsPlace === 'auto' ? keptOpenTabs(typeof localStorage === 'undefined' ? null : localStorage) : entryOnScreen) }, [entryOnScreen, listsTabs, tabsPlace])
+    useEffect(() => {
+        const kept = tabsPlace === 'auto' ? keptOpenTabs(typeof localStorage === 'undefined' ? null : localStorage) : ''
+        if (kept && !restoredOnce.current) { restoredOnce.current = true; restoreScroll.current = Date.now() }
+        setTabsOpen(tabsPlace === 'auto' ? kept : entryOnScreen)
+    }, [entryOnScreen, listsTabs, tabsPlace])
     //// the list a caret opened is brought into sight in the frame of the click, not half a second later under the pointer
     useLayoutEffect(() => {
-        if (!scrollToOpened.current || !tabsOpen || typeof document === 'undefined') return
+        const restoring = restoreScrollPending(restoreScroll.current, Date.now())
+        if ((!scrollToOpened.current && !restoring) || !tabsOpen || typeof document === 'undefined') return
         const group = document.querySelector('aside.nc-side.responsive .nc-caret-btn.open')?.closest('.nc-group')
         if (!group || !group.querySelector('.nc-tablist')) return
         scrollToOpened.current = false
+        restoreScroll.current = 0
         group.scrollIntoView({ block: 'nearest' })
     }, [tabsOpen, tabLists, tabsHere])
     const tabsDrawn = unfoldable({ place: tabsPlace, menuOpen: !narrow && expanded, phone, ownNav: surfaceNavActive(), entries: tabbedEntries }).join('\n')
