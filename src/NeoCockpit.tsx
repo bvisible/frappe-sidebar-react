@@ -66,7 +66,7 @@ import { runUserMenuEntry, userMenuEntries, type UserMenuBoot } from './userMenu
 //// Neoffice — the glow of a space's entry instead of a number (neo_sidebar_signal; Jérémy, 20.11.2026)
 import { afterPageChange, afterSignals, countIn, glowWords, lit, toMarkSeen, topUnseen, ARRIVAL_MS, type Glows, type SpaceSignals, type TopPhase } from './spaceSignals'
 //// Neoffice — the tabs of a space listed under its entry, at the reader's choice (24.11.2026)
-import { keepOpenTabs, keptOpenTabs, longestTabList, menuTabsApi, roomForTabs, tabClickGuarded, tabsOf, unfoldable, type MenuTabs, type TabsPlace } from './menuTabs'
+import { allListsRead, keepOpenTabs, keptOpenTabs, menuTabsApi, tabClickGuarded, tabsOf, unfoldable, type MenuTabs, type TabsPlace } from './menuTabs'
 import './cockpit.css'
 
 // Custom SVG icon for Fiduciary (not in lucide-react)
@@ -1508,21 +1508,18 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
     //// Neoffice — the tabs of a space in the menu (src/menuTabs.ts, 24.11): the space on screen has its list open, another one
     //// opens by its caret, one at a time. The theme is told which entries unfold here, so that « Menu » takes the bar off the
     //// pages of those and no others.
-    //// Neoffice — « auto » (12.12.2026): the caret is drawn only where the unfolded list fits the column, measured below once
-    //// for the whole menu; the list stays closed until the reader opens it, and stays as they left it.
-    const [autoRoom, setAutoRoom] = useState(false)
-    const navRef = useRef<HTMLElement | null>(null)
+    //// Neoffice — « auto » (12.12.2026, changed 13.12.2026): the caret of a space with tabs is ALWAYS drawn, once every list is read. It was drawn
+    //// only where the unfolded list fitted the column (roomForTabs), so a menu of sixteen entries never showed it and Jérémy never saw the
+    //// hybrid menu (13.12: « je ne vois pas notre nouveau menu hybride »). He chose « A »: the menu scrolls when a list is open. That reverses his
+    //// 12.12 rule « jamais un menu qui défile », so « Mon espace » is pinned at the top of the column (cockpit.css, .nc-mine) and never goes out.
+    //// The list stays closed until the reader opens it, and stays as they left it.
     const tabsListed = Boolean(tabsApi) && tabsPlace !== 'top' && !moduleMode
-    const listsTabs = tabsListed && (tabsPlace !== 'auto' || autoRoom)
     const entryOnScreen = (isSimple ? (simpleSpaces || []).find(simpleSpaceActive)?.app : activeGroupName) || ''
     //// the spaces of the account that have tabs and that the menu lists, whether or not a caret is drawn for them yet
     const tabbedCandidates = !tabsListed ? []
         : isSimple ? (simpleSpaces || []).filter(sp => (sp as { kind?: string }).kind !== 'application').map(sp => sp.app)
             : !twoLevels ? [] : menuGroups.filter(g => tabbedApps.has(g.app.app_name) && (!folds(g.app.app_name) || othersShown)).map(g => g.app.app_name)
-    const tabbedEntries = listsTabs ? tabbedCandidates : []
-    //// Neoffice — « auto » keeps room for the LONGEST list of these spaces (12.12.2026, neoffice-tester: with a fixed ten rows, the
-    //// seventeen of an accountant's Finance overflowed the column). Every list is read once, so that the test is made on the real
-    //// lists; an entry that has none counts for none. The caret waits for them: never drawn, then taken away.
+    //// Neoffice — every list is read once, so that the carets know which spaces really have one (a space whose list is empty counts for none).
     const [noList, setNoList] = useState<Record<string, true>>({})
     const askedLists = useRef<Set<string>>(new Set())
     const candidatesKey = tabbedCandidates.join('\n')
@@ -1536,24 +1533,15 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
                 .catch(() => setNoList(none => ({ ...none, [entry]: true })))
         }
     }, [tabsApi, tabsPlace, candidatesKey])
-    const tabRowsToKeep = tabsPlace === 'auto' ? longestTabList(tabbedCandidates.filter(entry => !noList[entry]), tabsHere, tabLists) : null
+    //// the carets wait for every list to be read: drawn, then taken away, is a menu that jumps (neoffice-tester, 12.12)
+    const listsRead = tabsPlace !== 'auto' || allListsRead(tabbedCandidates.filter(entry => !noList[entry]), tabsHere, tabLists)
+    const listsTabs = tabsListed && listsRead
+    const tabbedEntries = listsTabs ? tabbedCandidates : []
     //// a caret click arms the guard of the tabs (a tab is not followed for half a second), and the menu then moves once, in its frame
     const tabsArmed = useRef(0)
     const scrollToOpened = useRef(false)
     const hasTabList = (entry: string) => tabbedEntries.includes(entry)
     useEffect(() => { setTabsOpen(tabsPlace === 'auto' ? keptOpenTabs(typeof localStorage === 'undefined' ? null : localStorage) : entryOnScreen) }, [entryOnScreen, listsTabs, tabsPlace])
-    //// the room the column has, read at each drawing of the menu (a change of page, of mode, of display): no watcher on the window
-    const screenHeight = typeof window === 'undefined' ? 0 : window.innerHeight
-    useLayoutEffect(() => {
-        const nav = navRef.current
-        const first = nav?.firstElementChild as HTMLElement | null | undefined
-        const last = nav?.lastElementChild as HTMLElement | null | undefined
-        if (!tabsApi || tabsPlace !== 'auto' || !nav || !first || !last || tabRowsToKeep === null) { setAutoRoom(false); return }
-        const open = nav.querySelector<HTMLElement>('.nc-tablist')
-        const row = nav.querySelector<HTMLElement>('.nc-navitem')
-        const used = last.getBoundingClientRect().bottom - first.getBoundingClientRect().top - (open ? open.getBoundingClientRect().height : 0)
-        setAutoRoom(roomForTabs({ available: nav.clientHeight, used, rows: tabRowsToKeep, pitch: (row ? row.offsetHeight : 34) + 2.5 }))
-    }, [tabsApi, tabsPlace, route, expanded, narrow, phone, isSimple, customizing, menuGroups.length, tabsOpen, screenHeight, tabRowsToKeep])
     //// the list a caret opened is brought into sight in the frame of the click, not half a second later under the pointer
     useLayoutEffect(() => {
         if (!scrollToOpened.current || !tabsOpen || typeof document === 'undefined') return
@@ -1594,7 +1582,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
     //// the reader opens a caret (the theme reads a kept « Both » as Auto, so the lit word is the one at work); without, the three of 24.11.
     const tabsAutoOn = Boolean((boot as unknown as { neo_tabs_auto?: unknown } | undefined)?.neo_tabs_auto)
     const tabsChoices: ReadonlyArray<readonly [TabsPlace, string, string]> = [
-        ...(tabsAutoOn ? [['auto', tr('Auto', undefined, 'Place of the tabs'), tr('The tabs of a space stay above its page. A caret in the menu unfolds them there too, when the list fits.')] as const] : []),
+        ...(tabsAutoOn ? [['auto', tr('Auto', undefined, 'Place of the tabs'), tr('The tabs of a space stay above its page. A caret in the menu unfolds them there too.')] as const] : []),
         ['top', tr('Above', undefined, 'Place of the tabs'), tr('The tabs of a space are above its page.')],
         ['menu', tr('Menu', undefined, 'Place of the tabs'), tr('The tabs of a space unfold in the menu, and leave its page. On a phone or with the menu folded, they come back above the page.')],
         ...(tabsAutoOn ? [] : [['both', tr('Both', undefined, 'Place of the tabs'), tr('The tabs of a space are above its page and unfold in the menu.')] as const]),
@@ -2568,7 +2556,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
                 {/* navigation (workspaces, read-only — ADR-007).
                     Standalone surfaces: when their own module is selected the
                     nav renders contextNav (the app's native items). */}
-                <nav className="nc-nav" ref={navRef} style={{ marginTop: 4 }}>
+                <nav className="nc-nav" style={{ marginTop: 4 }}>
                     {/* //// My space: the home page as the reader's own board of widgets
                         (neoffice_theme my_space.py, which puts its route and icon in the boot),
                         first in the sidebar for the desk's users. Not in simplified mode, left
@@ -2580,7 +2568,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
                         without « My space » above them. The boot carries neo_my_space for a desk user only, and
                         navigate() leaves for /app/home with a full load away from the desk. */}
                     {!(customizing && exp) && (!isSimple || simpleSpaces) && !surfaceNavActive() && !moduleMode && mySpace && (
-                        <a className={cn('nc-navitem', mySpaceActive && 'active')}
+                        <a className={cn('nc-navitem', 'nc-mine', mySpaceActive && 'active')}
                             title={exp ? homeLabel : undefined} {...(!exp ? tipProps(homeLabel) : {})}
                             {...linkTo(mySpace.route, () => { setMobileOpen(false); navigate(mySpace.route) })}>
                             <span className="ni">

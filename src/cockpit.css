@@ -443,6 +443,14 @@
 /* //// Neoffice — the entries keep their height when the menu runs long: it scrolls instead.
    Squeezed, they overlapped - a click on one opened its neighbour (Jérémy, 29.09). */
 .nc-nav > * { flex-shrink: 0; }
+/* //// Neoffice — « Mon espace » stays at the top of the menu when it scrolls (Jérémy, 13.12.2026). The carets of the hybrid menu are always drawn,
+   so a menu with a list open runs long and scrolls (his choice « A »); his rule of 12.12 was that « Mon espace » never goes out. The column is
+   transparent, so the row has a ground of its own (the frame's, which is what lies behind the column; the drawer's on a phone); hover and the lit row keep theirs. The shadow hides
+   the 3 px between it and the row that passes under it. A list a caret opens is brought into sight below it, not under it (scroll-margin). */
+.nc-nav > .nc-navitem.nc-mine { position: sticky; top: 0; z-index: 3; background: var(--nc-frame); box-shadow: 0 3px 0 var(--nc-frame); }
+.nc-nav > .nc-navitem.nc-mine:hover, .nc-nav > .nc-navitem.nc-mine.active { background: var(--nc-surface); }
+.nc-drawer .nc-nav > .nc-navitem.nc-mine { background: var(--nc-surface); box-shadow: 0 3px 0 var(--nc-surface); }
+.nc-nav .nc-group { scroll-margin-top: 50px; }
 /* //// Neoffice — the menu's groups (the spaces, the applications of their own, Paramètres),
    a thin line between them (Jérémy, 29.09). */
 .nc-nav-sep { height: 1px; background: var(--nc-line-soft); margin: 6px 12px; }

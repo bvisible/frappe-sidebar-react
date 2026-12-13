@@ -5,23 +5,16 @@
 // leaves a page whose tabs the menu shows.
 
 //// Neoffice — « auto » (Jérémy, 12.12.2026): both at once, as he asked. The bar stays above every page, and the menu shows a caret
-// on a space with tabs that unfolds them under it, closed until the reader opens it, kept for them. The caret is there only where
-// the list fits the column (roomForTabs): a menu too full for it is the menu of « top », the bar does it all.
+// on a space with tabs that unfolds them under it, closed until the reader opens it, kept for them. 13.12.2026: the caret is always
+// there (« A »): a menu too long for an open list scrolls, with « Mon espace » pinned at its top. It first waited for room
+// (roomForTabs, removed) and a menu of sixteen entries never drew it.
 export type TabsPlace = 'top' | 'menu' | 'both' | 'auto'
 
-//// Neoffice — the room is kept for the longest list THE ACCOUNT has among the spaces the menu lists (Jérémy, 12.12.2026, after the screen test:
-//// « jamais un menu qui défile »). A fixed ten rows was wrong for an accountant, whose Finance has seventeen: with it open the column
-//// overflowed by 107 px at a 1080 px screen. A list not read yet makes the count unknown, so the carets wait for every list rather
-//// than being drawn and taken away.
-/** The rows of the longest list among `entries`, or null while one of them has not been read. */
-export function longestTabList(entries: string[], here: MenuTabs | null, read: Record<string, MenuTabs>): number | null {
-    let rows = 0
-    for (const entry of entries) {
-        const list = tabsOf(entry, here, read)
-        if (!list) return null
-        rows = Math.max(rows, list.items.length)
-    }
-    return rows
+//// Neoffice — the carets wait until every list is read: a list not read yet makes the answer unknown, so the carets are not drawn and then taken
+//// away (neoffice-tester, 12.12.2026: a menu that jumps).
+/** Whether the list of every one of `entries` is known: the one on screen, or one already read. */
+export function allListsRead(entries: string[], here: MenuTabs | null, read: Record<string, MenuTabs>): boolean {
+    return entries.every(entry => tabsOf(entry, here, read) !== null)
 }
 
 /** How long the tabs of a list that a caret has just opened ignore a click: the list pushed what was under the pointer down, and a
@@ -31,13 +24,6 @@ export const TAB_GUARD_MS = 500
 /** Whether a click on a tab comes too soon after the caret click at `armedAt` (0: no caret was clicked). */
 export function tabClickGuarded(armedAt: number, now: number): boolean {
     return armedAt > 0 && now - armedAt < TAB_GUARD_MS
-}
-
-/** Whether the unfolded list fits the column: what the menu takes without any list open, and the rows of the longest list of the
- *  account (`longestTabList`), against the room the column has. Measured once for the whole menu, never space by space: a caret on
- *  a space and none on the next is not a menu. */
-export function roomForTabs(input: { available: number; used: number; rows: number; pitch: number }): boolean {
-    return input.used + input.rows * input.pitch <= input.available
 }
 
 const OPEN_KEY = 'neocockpit-tabs-open'

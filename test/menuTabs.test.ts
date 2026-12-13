@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { keepOpenTabs, keptOpenTabs, longestTabList, menuTabsApi, roomForTabs, tabClickGuarded, tabsOf, unfoldable, type MenuTabs } from '../src/menuTabs.ts'
+import { allListsRead, keepOpenTabs, keptOpenTabs, menuTabsApi, tabClickGuarded, tabsOf, unfoldable, type MenuTabs } from '../src/menuTabs.ts'
 
 const css = readFileSync(new URL('../src/cockpit.css', import.meta.url), 'utf8')
 const source = readFileSync(new URL('../src/NeoCockpit.tsx', import.meta.url), 'utf8')
@@ -80,22 +80,23 @@ test('« Display » offers Auto, Above and Menu where the site has « auto » on
     assert.match(source, /\.\.\.\(tabsAutoOn \? \[\] : \[\['both'/)
 })
 
-// Jérémy, 12.12.2026: « les 2 possibilités activées en même temps […] il se déplie que s'il y a pas beaucoup d'entrées »
-test('« auto » keeps the bar and unfolds a list only where it fits the column: one test for the whole menu, never per space', () => {
-    // Salon: 4 lines, 1 separator, its 8 tabs. Measured on osiris: 449 px, and a column of 477 px at the smallest screen
-    assert.equal(roomForTabs({ available: 477, used: 4 * 37 + 13 + 0, rows: 8, pitch: 36.5 }), true)
-    // the 9-entry menu and a list of 10 rows: 715 px, which fits a 1080 px screen (789) and not a 900 px one (609)
-    const used = 9 * 37 + 2 * 13 + 24
-    assert.equal(roomForTabs({ available: 789, used, rows: 10, pitch: 36.5 }), true)
-    assert.equal(roomForTabs({ available: 609, used, rows: 10, pitch: 36.5 }), false)
-    // exactly full still fits
-    assert.equal(roomForTabs({ available: 100, used: 50, rows: 1, pitch: 50 }), true)
-    assert.equal(roomForTabs({ available: 100, used: 50, rows: 1, pitch: 50.5 }), false)
+// Jérémy, 12.12.2026: « les 2 possibilités activées en même temps […] il se déplie que s'il y a pas beaucoup d'entrées ».
+// 13.12.2026, « je ne vois pas notre nouveau menu hybride » and « A »: the caret is always drawn, the menu scrolls, « Mon espace » is pinned.
+test('« auto » draws the caret whatever the length of the menu: no test of the room is left', () => {
+    assert.doesNotMatch(source, /roomForTabs\(|AUTO_TABS_ROWS|longestTabList\(|import \{[^}]*roomForTabs/)
+    assert.match(source, /const listsTabs = tabsListed && listsRead/)
 })
 
-test('« auto » is measured once at the drawing of the menu, with no watcher on the window (I11)', () => {
-    const auto = source.slice(source.indexOf('const screenHeight'), source.indexOf('const closeMenus'))
-    assert.match(auto, /useLayoutEffect\(\(\) => \{/)
+test('« Mon espace » is pinned at the top of the menu that scrolls, with a ground of its own', () => {
+    assert.match(css, /\.nc-nav > \.nc-navitem\.nc-mine \{[^}]*position: sticky;[^}]*top: 0;[^}]*background: var\(--nc-frame\)/)
+    // hover and the lit row keep their ground
+    assert.match(css, /\.nc-nav > \.nc-navitem\.nc-mine:hover, \.nc-nav > \.nc-navitem\.nc-mine\.active \{ background: var\(--nc-surface\)/)
+    assert.match(css, /\.nc-nav \.nc-group \{ scroll-margin-top: \d+px; \}/)
+    assert.match(source, /cn\('nc-navitem', 'nc-mine', mySpaceActive && 'active'\)/)
+})
+
+test('« auto » has no watcher on the window, and its open list is the reader\'s choice (I11)', () => {
+    const auto = source.slice(source.indexOf('const tabsListed'), source.indexOf('const closeMenus'))
     assert.doesNotMatch(auto, /ResizeObserver|MutationObserver|addEventListener\('resize'|setInterval/)
     // the list of the space on screen is not opened for the reader: closed until they open it
     assert.match(source, /setTabsOpen\(tabsPlace === 'auto' \? keptOpenTabs\(/)
@@ -126,28 +127,19 @@ test('« auto » leaves the bar on every page, as « above » does', () => {
     assert.deepEqual(unfoldable({ place: 'auto', menuOpen: true, phone: false, ownNav: false, entries: ['Commercial'] }), ['Commercial'])
 })
 
-// Jérémy, 12.12.2026, after the screen test: « jamais un menu qui défile ni "Mon espace" qui sort ». The test of 10 fixed rows let a
-// 17-row list (Finance, for an accountant) overflow the column by 107 px at 1080 px.
+// neoffice-tester, 12.12.2026: a caret drawn, then taken away because the lists were not all read, is a menu that jumps.
 const listOf = (entry: string, rows: number): MenuTabs => ({ entry, space: entry, items: Array.from({ length: rows }, (_, i) => ({ key: `t${i}`, label: `Tab ${i}` })) })
 
-test('the rows kept room for are those of the longest list among the spaces the account sees, never a fixed number', () => {
+test('the carets wait until every list is known, the one on screen counting as read', () => {
     const read = { Commercial: listOf('Commercial', 10), Finance: listOf('Finance', 17), Settings: listOf('Settings', 5) }
-    assert.equal(longestTabList(['Commercial', 'Finance', 'Settings'], null, read), 17)
-    assert.equal(longestTabList(['Commercial', 'Settings'], null, read), 10, 'a space the menu does not list does not count')
-    // the page on screen says its own list, with its tab lit: that one counts
-    assert.equal(longestTabList(['Commercial'], listOf('Commercial', 12), {}), 12)
-    // a list not read yet: unknown, so no caret until every list is known (a caret drawn then taken away is a menu that jumps)
-    assert.equal(longestTabList(['Commercial', 'Finance'], null, { Commercial: listOf('Commercial', 10) }), null)
-    assert.equal(longestTabList([], null, {}), 0)
-    // the account of the screen test: 275 px of menu, 17 rows of 36.5 px, a column of 789 px (1080 px screen) or 900 px
-    assert.equal(roomForTabs({ available: 789, used: 275, rows: 17, pitch: 36.5 }), false)
-    assert.equal(roomForTabs({ available: 900, used: 275, rows: 17, pitch: 36.5 }), true)
-    assert.doesNotMatch(source, /AUTO_TABS_ROWS/)
-    assert.match(source, /longestTabList\(/)
+    assert.equal(allListsRead(['Commercial', 'Finance', 'Settings'], null, read), true)
+    assert.equal(allListsRead(['Commercial'], listOf('Commercial', 12), {}), true, 'the page on screen says its own list')
+    assert.equal(allListsRead(['Commercial', 'Finance'], null, { Commercial: listOf('Commercial', 10) }), false)
+    assert.equal(allListsRead([], null, {}), true)
 })
 
 test('every list is read once the menu is in « auto », so that the test is made on the real lists', () => {
-    const auto = source.slice(source.indexOf('const [autoRoom'), source.indexOf('const closeMenus'))
+    const auto = source.slice(source.indexOf('const tabsListed'), source.indexOf('const closeMenus'))
     assert.match(auto, /tabsApi\.of\(entry\)/)
     assert.match(auto, /tabLists/)
 })
