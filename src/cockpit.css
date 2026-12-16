@@ -591,10 +591,19 @@
   .nc-tablist .nc-subitem { min-height: 44px; }
   .nc-caret-btn { width: 44px; min-height: 44px; }
   .nc-tabbed > .nc-navitem { padding-right: 46px; min-height: 44px; }
+  /* //// Neoffice — the menu's row « To validate » (approvalRow.ts) under a finger: 44 px like the rows around it. It reuses the
+     favourites' row, 35 px (34 in the panel menu, `.nc-railpanel .nc-fav-trigger`); `min-height` beats that `height`. On a
+     desktop with a mouse the row stays what the favourites' row is; the phone drawer has its own rule just below. */
+  .nc-approvals-trigger { min-height: 44px; }
 }
 html.neo-touch .nc-tablist .nc-subitem { min-height: 44px; }
 html.neo-touch .nc-caret-btn { width: 44px; min-height: 44px; }
 html.neo-touch .nc-tabbed > .nc-navitem { padding-right: 46px; min-height: 44px; }
+html.neo-touch .nc-approvals-trigger { min-height: 44px; }
+/* //// Neoffice — the phone drawer's copy of that row: 44 px whatever the pointer, as the drawer's own `.nc-navitem` rows are (they
+   take 44 px from their base rule, not from a touch rule): a 35 px row among 44 px rows is wrong on a narrow desktop window with
+   a mouse too. The desktop menu keeps the touch rules above. */
+.nc-drawer .nc-approvals-trigger { min-height: 44px; }
 
 /* ---- footer: user ---- */
 .nc-foot { margin-top: auto; padding-top: 8px; }
@@ -1042,6 +1051,28 @@ html.neo-touch .nc-tabbed > .nc-navitem { padding-right: 46px; min-height: 44px;
   font-size: 10.5px; font-weight: 700; line-height: 19px; text-align: center;
 }
 .nc-side.collapsed .nc-fav-trigger { width: 38px; justify-content: center; padding: 8px 0; margin: 6px auto 0; }
+/* //// Neoffice — the menu's row « To validate » (neoffice-maintenance#4082, approvalRow.ts): the favourites' row (same height, same
+   hover, same lit state), above it, with the clay pill of the counts that are news (.nc-space-count, .nc-ctx-badge.accent) instead
+   of the grey one: something waits for the reader's yes. Its icon is the theme's Streamline check, which keeps its own two colours
+   (the favourites' star takes its colour from .fi); the image is 18 px like the menu's other icons, in the 16 px box the star has, so
+   that both rows are as high as each other. Folded rail: the number rides the icon's top right corner, ringed in the colour
+   of the page so that it reads over the row's own hover; it stands by the middle of the row, so that it stays on the icon when the row
+   grows to 44 px under a finger (the same 1 px from the top at 32). */
+.nc-approvals-trigger .fi { color: inherit; position: relative; width: 16px; height: 16px; }
+.nc-approvals-trigger .fi img { display: block; width: 18px; height: 18px; margin: -1px; object-fit: contain; }
+.nc-approvals-trigger .fc { background: #c2723f; color: #fff; font-variant-numeric: tabular-nums; }
+.nc-side.collapsed .nc-approvals-trigger { position: relative; }
+.nc-side.collapsed .nc-approvals-trigger .fc {
+  position: absolute; top: calc(50% - 15px); right: 0; min-width: 15px; height: 15px; padding: 0 4px;
+  font-size: 9.5px; line-height: 15px; box-shadow: 0 0 0 2px var(--nc-page);
+}
+/* //// Neoffice — the panel of that row: a line is a link with its amount at the right, in the figures' own width. Who asked and since
+   when wraps instead of being cut: on a phone (the panel is 280 px wide there) the time was the part that fell off. */
+.nc-approvals-panel .row .m { white-space: normal; }
+.nc-approvals-panel .row .amt {
+  flex-shrink: 0; margin-left: auto; padding-left: 8px;
+  font-size: 12.5px; font-weight: 600; color: var(--nc-ink); font-variant-numeric: tabular-nums; white-space: nowrap;
+}
 
 /* favorites rows: the label aligns with the panel title (16px), the ✕ sits
    in the same right column as the header ✕ — the row carries no padding of

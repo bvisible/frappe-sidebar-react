@@ -35,6 +35,9 @@ import {
 import { cn } from './utils'
 import { NeoLogo } from './NeoLogo'
 import { NotificationsPanel, SynkPanel, HelpPanel, MailMenu, MailPanel, FavoritesPanel, EventsPanel, useDayEvents, useDayReminders, fetchFavorites, apiPost, useUnreadNotifications, useUnreadSynk, type CockpitFavorite } from './SpaPanels'
+//// Neoffice — the menu's row « To validate » (neoffice-maintenance#4082, src/approvalRow.ts): what waits for the reader's yes
+import { ApprovalsPanel, useApprovals } from './SpaPanels'
+import { rowShown, badgeText } from './approvalRow'
 //// Neoffice — the ledger of refused polls (src/refusedPolls.ts, maintenance#1424)
 import { isRefusal, refusedPolls } from './refusedPolls'
 //// Neoffice — Escape closes the dropdown menus (src/menuKeys.ts, maintenance#1622)
@@ -489,10 +492,17 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
         window.addEventListener('nf-favorites-changed', load)
         return () => window.removeEventListener('nf-favorites-changed', load)
     }, [])
+    //// Neoffice — what waits for the reader's yes (neoffice-maintenance#4082): null, and nothing asked, while the
+    //// boot has no `neo_approvals` (a portal account, an app with no boot); otherwise read at the start and again when the
+    //// theme says an approval changed (approvalRow.ts). The row above the favourites shows it only while something waits.
+    const approvals = useApprovals()
     // SPA companion panels (notifications / synk / help): the desk provides
     // these through its own modules (onBell/onSynk/onHelp); SPA surfaces get
     // the embedded light panels so the rail behaves the same everywhere
-    const [openPanel, setOpenPanel] = useState<null | 'bell' | 'synk' | 'help' | 'mailmenu' | 'mail' | 'favorites' | 'events'>(null)
+    //// Neoffice — 'approvals': the panel of the menu's row « To validate » (approvalRow.ts), one more of the companion panels
+    const [openPanel, setOpenPanel] = useState<null | 'bell' | 'synk' | 'help' | 'mailmenu' | 'mail' | 'favorites' | 'events' | 'approvals'>(null)
+    //// Neoffice — the panel goes with its row: the last line answered somewhere else closes it (and it does not come back by itself)
+    useEffect(() => { if (openPanel === 'approvals' && !rowShown(approvals)) setOpenPanel(null) }, [openPanel, approvals])
     const spaPanels = env === 'spa'
     const { events, todayCount } = useDayEvents()
     const { reminders } = useDayReminders()
@@ -2553,6 +2563,23 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
                 {/* //// Neoffice — the menu's variant C (21.10): unfolded, the favourites, the navigation and the application's
                     storage card go in the panel beside the applications' rail; otherwise they stay where they were. */}
                 {(() => { const navBlock = (<>
+                {/* //// Neoffice — « To validate » (neoffice-maintenance#4082): the favourites' row, above them, only while something waits
+                    for the reader's yes. Folded: the icon and its number; unfolded: the word and its number. It opens the first three
+                    lines and « See all » (ApprovalsPanel, SpaPanels.tsx). No row, no listener and no request while the boot has no flag. */}
+                {rowShown(approvals) && (
+                    <button className={cn('nc-fav-trigger', 'nc-approvals-trigger', openPanel === 'approvals' && 'active')}
+                        {...(!exp ? tipProps(tr('To validate')) : {})}
+                        title={exp ? tr('To validate') : undefined}
+                        aria-label={`${tr('To validate')} (${approvals ? approvals.count : 0})`}
+                        aria-expanded={openPanel === 'approvals'}
+                        //// the phone's drawer (z-index above the panels) would hide the panel it opens: it is put away as the panel comes
+                        onClick={() => { setOpenPanel(p => p === 'approvals' ? null : 'approvals'); if (forceExpanded) setMobileOpen(false) }}>
+                        <span className="fi"><ThemeIcon name="check-circle" size={18} fallback={<FileCheck size={16} strokeWidth={1.7} />} /></span>
+                        {exp && <span className="fl">{tr('To validate')}</span>}
+                        <span className="fc">{badgeText(approvals ? approvals.count : 0)}</span>
+                    </button>
+                )}
+
                 {/* favorites — only appears once the user starred something */}
                 {favorites.length > 0 && (
                     <button className={cn('nc-fav-trigger', openPanel === 'favorites' && 'active')}
@@ -3262,7 +3289,8 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
     // companion panels — anchored next to the rail. The mail chooser/panel
     // works on BOTH desk and SPA; bell/synk/help fall back to embedded
     // panels only on SPAs (the desk has richer native modules for those).
-    const showPanels = openPanel && (spaPanels || openPanel === 'mailmenu' || openPanel === 'mail' || openPanel === 'favorites' || openPanel === 'events')
+    //// Neoffice — 'approvals' is drawn on the desk too, like the favourites' panel: the row « To validate » lives in the desk's menu (approvalRow.ts)
+    const showPanels = openPanel && (spaPanels || openPanel === 'mailmenu' || openPanel === 'mail' || openPanel === 'favorites' || openPanel === 'events' || openPanel === 'approvals')
     // anchor panels just right of the rail's REAL edge (theme may widen it)
     const anchorLeft = (() => {
         if (typeof document === 'undefined') return expanded ? 268 : 90
@@ -3313,6 +3341,11 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
                         apiPost('neoffice_theme.cockpit_favorites.toggle_favorite', { route: f.route })
                             .then(() => window.dispatchEvent(new CustomEvent('nf-favorites-changed')))
                     }}
+                    onClose={() => setOpenPanel(null)} />
+            )}
+            {openPanel === 'approvals' && rowShown(approvals) && approvals && (
+                <ApprovalsPanel tr={tr} queue={approvals} locale={dateLocale}
+                    onNavigate={(r) => { setOpenPanel(null); navigate(r) }}
                     onClose={() => setOpenPanel(null)} />
             )}
             {openPanel === 'mail' && (

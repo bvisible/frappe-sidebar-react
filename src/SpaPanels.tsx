@@ -13,8 +13,12 @@
  * poll every 60s and refresh when a panel opens).
  */
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { ExternalLink, Search, SquarePen, CalendarDays, CalendarClock, AlarmClock } from 'lucide-react'
+import { ExternalLink, Search, SquarePen, CalendarDays, CalendarClock, AlarmClock, ArrowRight } from 'lucide-react' //// Neoffice — ArrowRight: the « See all » link of the approvals panel (ApprovalsPanel below)
 import { cn } from './utils'
+//// Neoffice — the menu's row « To validate » (src/approvalRow.ts, neoffice-maintenance#4082) ////
+import { watchApprovals, readQueue, panelLines, metaLine, APPROVALS_PAGE, type ApprovalQueue } from './approvalRow'
+import { plainClick } from './navLink'
+import { deskPath } from './pageNav'
 // //// Neoffice — « Demander de l'aide » in the help panel (src/assistLoader.ts) ////
 import { loadAssist } from './assistLoader'
 //// Neoffice — a poll the server refuses (401/403) stops until the page is reloaded (src/refusedPolls.ts, maintenance#1424)
@@ -682,6 +686,78 @@ export function FavoritesPanel({ tr, favorites, onNavigate, onRemove, onClose }:
                         <button className="fav-x" title={tr('Remove')} onClick={() => onRemove(f)}>&times;</button>
                     </div>
                 ))}
+            </div>
+        </div>
+    )
+}
+
+//// Neoffice — the menu's row « To validate » (neoffice-maintenance#4082): what waits for the reader's yes.
+//// neoffice_theme's approvals/queue.py answers (get_queue: the reader's own lines and their number), approvalRow.ts says what is
+//// shown and when. Asked through api(), so a refusal (rights lost since the boot, a session that ended) stops it until the
+//// page is loaded again, silently. Without `frappe.boot.neo_approvals` (a portal account, an app with no boot) the hook
+//// asks nothing and listens to nothing.
+export async function fetchApprovals(): Promise<ApprovalQueue | null> {
+    return readQueue(await api<unknown>('neoffice_theme.approvals.queue.get_queue'))
+}
+
+/** The reader's queue, read once and again when the theme says an approval changed (`nf-approvals-changed`); null while there is
+ *  nothing to show. No timer, no observer: the theme says when it changes. */
+export function useApprovals(): ApprovalQueue | null {
+    const [queue, setQueue] = useState<ApprovalQueue | null>(null)
+    useEffect(() => watchApprovals({
+        boot: (window as unknown as { frappe?: { boot?: unknown } }).frappe?.boot,
+        read: fetchApprovals,
+        target: window,
+        onQueue: setQueue,
+    }), [])
+    return queue
+}
+
+/** The first three lines of the queue and « See all »: each line opens its page, as a link (a ⌘-click is the browser's). */
+export function ApprovalsPanel({ tr, queue, locale, onNavigate, onClose }: {
+    tr: (s: string, args?: (string | number)[]) => string
+    queue: ApprovalQueue
+    locale?: string
+    onNavigate: (route: string) => void
+    onClose: () => void
+}) {
+    // the desk's own way of writing an amount and a time when the page has them (the number format and the time zone of the site)
+    const host = window as unknown as {
+        format_currency?: (amount: number, currency?: string) => string
+        frappe?: { datetime?: { prettyDate?: (stamp: string) => string } }
+    }
+    const lines = panelLines(queue, {
+        locale,
+        spell: (route) => deskPath(route),
+        formatMoney: typeof host.format_currency === 'function' ? (amount, currency) => host.format_currency!(amount, currency) : undefined,
+        pretty: typeof host.frappe?.datetime?.prettyDate === 'function' ? (stamp) => host.frappe!.datetime!.prettyDate!(stamp) : undefined,
+    })
+    const go = (route: string) => (e: Parameters<typeof plainClick>[0] & { preventDefault: () => void }) => {
+        if (!plainClick(e)) return
+        e.preventDefault()
+        onNavigate(route)
+    }
+    return (
+        <div className="nc-spa-panel nc-approvals-panel">
+            <div className="head">
+                <span className="t">{tr('To validate')}</span>
+                <button className="x" onClick={onClose}>&times;</button>
+            </div>
+            <div className="body">
+                {lines.map(l => (
+                    <a key={l.id} className="row" href={l.route} title={l.title} onClick={go(l.route)}>
+                        <span className="main">
+                            <span className="s">{l.title}</span>
+                            <span className="m">{metaLine(l, tr)}</span>
+                        </span>
+                        {l.amount && <span className="amt">{l.amount}</span>}
+                    </a>
+                ))}
+            </div>
+            <div className="foot">
+                <a className="wiki" href={APPROVALS_PAGE} onClick={go(APPROVALS_PAGE)}>
+                    {tr('See all')} <ArrowRight size={14} />
+                </a>
             </div>
         </div>
     )
