@@ -7,10 +7,12 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
-    APPROVALS_EVENT, APPROVALS_PAGE, PANEL_ROWS, approvalsOn, badgeText, metaLine, panelLines, readQueue, rowShown,
-    watchApprovals, type ApprovalQueue,
+    APPROVALS_EVENT, APPROVALS_PAGE, FOCUS_EVENT, PANEL_ROWS, QUEUE_METHOD, REREAD_GAP_MS, VISIBILITY_EVENT, approvalsOn, badgeText,
+    giveFocusBack, metaLine, panelLines, readQueue, rowShown, shouldReread, watchApprovals, type ApprovalQueue, type WatchOptions,
 } from '../src/approvalRow.ts'
+import { closesOnEscape } from '../src/menuKeys.ts'
 import { deskPath } from '../src/pageNav.ts'
+import { RefusedPolls, guardedGet, pollKey, type PollResponse } from '../src/refusedPolls.ts'
 
 // What queue.get_queue answers (neoffice_theme approvals/queue.py): the reader's rows and the number that wait.
 const row = (n: number, more: Record<string, unknown> = {}) => ({
@@ -61,11 +63,16 @@ for (const [name, boot] of [
         const { calls, read } = reader(queueOf(5))
         const seen: unknown[] = []
         assert.equal(approvalsOn(boot), false)
-        const stop = watchApprovals({ boot, read, target, onQueue: q => seen.push(q) })
+        const page = spyTarget()
+        const { stop, reread } = watchApprovals({ boot, read, target, page: Object.assign(page.target, { visibilityState: 'visible' }), onQueue: q => seen.push(q) })
         target.dispatchEvent(new Event(APPROVALS_EVENT))
+        target.dispatchEvent(new Event(FOCUS_EVENT))
+        page.target.dispatchEvent(new Event(VISIBILITY_EVENT))
+        reread()
         await settle()
         assert.equal(calls.n, 0, 'no request: get_queue is never called to find out whether there is something to ask')
         assert.deepEqual(added, [], 'no listener is added')
+        assert.deepEqual(page.added, [], 'none on the page either')
         assert.deepEqual(seen, [], 'nothing is told to the menu')
         stop()
     })
@@ -202,7 +209,7 @@ test('with the flag on, the queue is read once at the start and told to the menu
     watchApprovals({ boot: { neo_approvals: 1 }, read, target, onQueue: q => seen.push(q) })
     await settle()
     assert.equal(calls.n, 1)
-    assert.deepEqual(added, [APPROVALS_EVENT], 'one listener, on the theme\'s event')
+    assert.deepEqual(added, [APPROVALS_EVENT, FOCUS_EVENT], 'the theme\'s event, and the window\'s focus (the page is not listened to unless it is given)')
     assert.equal(APPROVALS_EVENT, 'nf-approvals-changed')
     assert.equal(seen.length, 1)
     assert.equal(seen[0]!.count, 5)
@@ -254,7 +261,7 @@ test('a failed or refused reading hides the row, silently', async () => {
 test('a reading that fails at the very start leaves the row hidden and the cockpit up', async () => {
     const { target } = spyTarget()
     const seen: (ApprovalQueue | null)[] = []
-    const stop = watchApprovals({ boot: { neo_approvals: 1 }, read: () => Promise.reject(new Error('network down')), target, onQueue: q => seen.push(q) })
+    const { stop } = watchApprovals({ boot: { neo_approvals: 1 }, read: () => Promise.reject(new Error('network down')), target, onQueue: q => seen.push(q) })
     await settle()
     assert.deepEqual(seen, [null])
     stop()
@@ -265,9 +272,9 @@ test('when the menu goes away the listener goes with it, and a late answer is no
     let release: (q: ApprovalQueue) => void = () => {}
     const read = () => new Promise<ApprovalQueue>(r => { release = r })
     const seen: (ApprovalQueue | null)[] = []
-    const stop = watchApprovals({ boot: { neo_approvals: 1 }, read, target, onQueue: q => seen.push(q) })
+    const { stop } = watchApprovals({ boot: { neo_approvals: 1 }, read, target, onQueue: q => seen.push(q) })
     stop()
-    assert.deepEqual(removed, [APPROVALS_EVENT])
+    assert.deepEqual(removed, [APPROVALS_EVENT, FOCUS_EVENT])
     release(queueOf(5))
     await settle()
     assert.deepEqual(seen, [])
@@ -296,7 +303,8 @@ test('the menu draws the row only through the rule, above the favourites, and th
 test('the hook asks through the guarded reader, with the theme\'s event, and starts no timer and no observer', () => {
     assert.ok(has(panels, /export function useApprovals\(/))
     assert.ok(has(panels, /export async function fetchApprovals\(/))
-    assert.ok(has(panels, /api<unknown>\('neoffice_theme\.approvals\.queue\.get_queue'\)/), 'through api(), the ledger of refused polls')
+    assert.ok(has(panels, /api<unknown>\(QUEUE_METHOD\)/), 'through api(), the ledger of refused polls')
+    assert.equal(QUEUE_METHOD, 'neoffice_theme.approvals.queue.get_queue', 'the theme\'s own method')
     const hook = panels.slice(panels.indexOf('export function useApprovals('), panels.indexOf('export function ApprovalsPanel('))
     assert.ok(hook.length > 50, 'the hook was found')
     assert.ok(!has(hook, /setInterval|setTimeout|MutationObserver|requestAnimationFrame/), 'rule I11: no timer, no observer over the desk')
@@ -374,4 +382,373 @@ test('the three edits in place of existing lines carry their marker and their re
     assert.ok(markedNear(panels, "AlarmClock, ArrowRight } from 'lucide-react'", 1), 'the lucide import of SpaPanels.tsx')
     assert.ok(markedNear(cockpit, "| 'events' | 'approvals'>(null)", 4), 'the openPanel union of NeoCockpit.tsx')
     assert.ok(markedNear(cockpit, "openPanel === 'events' || openPanel === 'approvals')", 3), 'the showPanels condition of NeoCockpit.tsx')
+})
+
+// ---- fix round 2: a Vue app keeps a stale count (the theme's event is the desk's only) ------------------------------------------
+//
+// In Mint, Raven, LMS or Drive the row read the queue at load, and the event `nf-approvals-changed` is sent by the theme's
+// approval_notice.js, which only the desk loads: an open page kept « 2 » when the server said 1. The page now reads again, without
+// a timer, when it is shown again, when its window gets the focus and when the panel is opened; never while a reading is on its way
+// and never within 2 s of the last answer. The decision is `shouldReread`, with a clock that a test sets.
+
+const TWO_SECONDS = 2000
+
+test('a re-read is not asked while one is on its way, nor within 2 s of the last answer, and is otherwise', () => {
+    assert.equal(REREAD_GAP_MS, TWO_SECONDS)
+    assert.equal(shouldReread({ reading: false, lastAnswerAt: null }, 5), true, 'nothing read yet: read')
+    assert.equal(shouldReread({ reading: true, lastAnswerAt: null }, 5), false, 'a reading is on its way')
+    assert.equal(shouldReread({ reading: true, lastAnswerAt: 0 }, 60_000), false, 'on its way, however long ago the last one was')
+    assert.equal(shouldReread({ reading: false, lastAnswerAt: 10_000 }, 10_000), false, 'at the very moment of the last answer')
+    assert.equal(shouldReread({ reading: false, lastAnswerAt: 10_000 }, 10_000 + TWO_SECONDS - 1), false, '1 ms short of 2 s')
+    assert.equal(shouldReread({ reading: false, lastAnswerAt: 10_000 }, 10_000 + TWO_SECONDS), true, 'at 2 s')
+    assert.equal(shouldReread({ reading: false, lastAnswerAt: 10_000 }, 70_000), true, 'long after')
+    assert.equal(shouldReread({ reading: false, lastAnswerAt: 10_000 }, 9_000), true, 'a clock that went back is not trusted to say it is too soon')
+})
+
+/** A page (`document`) the tests can turn: its visibility, and what is asked of it. */
+function fakePage(visibilityState = 'visible') {
+    const spy = spyTarget()
+    const page = Object.assign(spy.target, { visibilityState })
+    return { page, added: spy.added, removed: spy.removed }
+}
+const turn = (page: EventTarget & { visibilityState: string }, to: string) => {
+    page.visibilityState = to
+    page.dispatchEvent(new Event(VISIBILITY_EVENT))
+}
+
+/** Starts the watch with a clock the test holds (and what else it is given: `extra`); the first reading is made and settled. */
+async function startedWith(extra: Partial<WatchOptions>, ...answers: unknown[]) {
+    const { target, added, removed } = spyTarget()
+    const { page, added: pageAdded, removed: pageRemoved } = fakePage('visible')
+    const { calls, read } = reader(...answers)
+    const seen: (ApprovalQueue | null)[] = []
+    const clock = { t: 100_000 }
+    const watch = watchApprovals({ boot: { neo_approvals: 1 }, read, target, page, now: () => clock.t, onQueue: q => seen.push(q), ...extra })
+    await settle()
+    return { target, page, calls, seen, clock, watch, added, removed, pageAdded, pageRemoved }
+}
+const started = (...answers: unknown[]) => startedWith({}, ...answers)
+
+test('the page coming back into view reads the queue again; going out of view does not', async () => {
+    const { page, calls, seen, clock } = await started(queueOf(2), queueOf(1))
+    assert.equal(calls.n, 1)
+    clock.t += 60_000
+    turn(page, 'hidden')
+    await settle()
+    assert.equal(calls.n, 1, 'hidden: nothing to ask, nobody looks')
+    turn(page, 'visible')
+    await settle()
+    assert.equal(calls.n, 2, 'visible again: read')
+    assert.deepEqual(seen.map(q => q && q.count), [2, 1], 'the badge follows what the server now says')
+    assert.equal(VISIBILITY_EVENT, 'visibilitychange')
+})
+
+test('the window getting the focus reads the queue again', async () => {
+    const { target, calls, seen, clock } = await started(queueOf(2), queueOf(1))
+    clock.t += 60_000
+    target.dispatchEvent(new Event(FOCUS_EVENT))
+    await settle()
+    assert.equal(calls.n, 2)
+    assert.deepEqual(seen.map(q => q && q.count), [2, 1])
+    assert.equal(FOCUS_EVENT, 'focus')
+})
+
+test('opening the panel reads the queue again, through the handle the watch gives', async () => {
+    const { watch, calls, seen, clock } = await started(queueOf(2), queueOf(1))
+    clock.t += 60_000
+    watch.reread()
+    await settle()
+    assert.equal(calls.n, 2)
+    assert.deepEqual(seen.map(q => q && q.count), [2, 1])
+})
+
+test('within 2 s of the last answer nothing is read again, whatever asks; at 2 s it is', async () => {
+    const { target, page, watch, calls, clock } = await started(queueOf(2))
+    clock.t += TWO_SECONDS - 1
+    target.dispatchEvent(new Event(FOCUS_EVENT))
+    turn(page, 'visible')
+    watch.reread()
+    await settle()
+    assert.equal(calls.n, 1, 'the page was just read: no second reading for the focus that comes with the tab, nor for the panel')
+    clock.t += 1
+    target.dispatchEvent(new Event(FOCUS_EVENT))
+    await settle()
+    assert.equal(calls.n, 2, '2 s after the last answer')
+    // coming back to a tab fires the visibility and the focus together: one reading, not two
+    clock.t += 60_000
+    turn(page, 'visible')
+    target.dispatchEvent(new Event(FOCUS_EVENT))
+    await settle()
+    assert.equal(calls.n, 3)
+})
+
+test('a reading that failed counts as read: a failing server is not asked again at every focus', async () => {
+    const { target, calls, seen, clock } = await started(new Error('503'), queueOf(2))
+    assert.deepEqual(seen, [null])
+    clock.t += 500
+    target.dispatchEvent(new Event(FOCUS_EVENT))
+    await settle()
+    assert.equal(calls.n, 1)
+    clock.t += TWO_SECONDS
+    target.dispatchEvent(new Event(FOCUS_EVENT))
+    await settle()
+    assert.equal(calls.n, 2)
+    assert.equal(seen.at(-1)!.count, 2, 'and the row comes back once the server answers again')
+})
+
+test('while a reading is on its way a re-read is skipped, not queued', async () => {
+    const { target } = spyTarget()
+    const { page } = fakePage()
+    let release: (q: ApprovalQueue) => void = () => {}
+    let n = 0
+    const read = () => { n++; return n === 1 ? new Promise<ApprovalQueue>(r => { release = r }) : Promise.resolve(queueOf(1)) }
+    const clock = { t: 0 }
+    const seen: (ApprovalQueue | null)[] = []
+    const watch = watchApprovals({ boot: { neo_approvals: 1 }, read, target, page, now: () => clock.t, onQueue: q => seen.push(q) })
+    clock.t += 60_000
+    target.dispatchEvent(new Event(FOCUS_EVENT))
+    turn(page, 'visible')
+    watch.reread()
+    assert.equal(n, 1, 'the first reading is still on its way')
+    release(queueOf(3))
+    await settle()
+    assert.equal(n, 1, 'and nothing was kept for after it: the answer that comes is as fresh as the question was')
+    assert.equal(seen.at(-1)!.count, 3)
+})
+
+test('the theme\'s event is the desk\'s own word and is never held back by the 2 s', async () => {
+    const { target, calls, seen, clock } = await started(queueOf(2), queueOf(1))
+    clock.t += 10
+    target.dispatchEvent(new Event(APPROVALS_EVENT))
+    await settle()
+    assert.equal(calls.n, 2, 'an answer was just given: the count changed for sure, read at once')
+    assert.deepEqual(seen.map(q => q && q.count), [2, 1])
+})
+
+test('stopping removes the listeners of the window and of the page, and a late re-read asks nothing', async () => {
+    const { target, page, watch, calls, clock, removed, pageRemoved, pageAdded, added } = await started(queueOf(2), queueOf(1))
+    assert.deepEqual(added, [APPROVALS_EVENT, FOCUS_EVENT])
+    assert.deepEqual(pageAdded, [VISIBILITY_EVENT])
+    watch.stop()
+    assert.deepEqual(removed, [APPROVALS_EVENT, FOCUS_EVENT])
+    assert.deepEqual(pageRemoved, [VISIBILITY_EVENT])
+    clock.t += 60_000
+    target.dispatchEvent(new Event(FOCUS_EVENT))
+    turn(page, 'visible')
+    watch.reread()
+    await settle()
+    assert.equal(calls.n, 1)
+    watch.stop()
+})
+
+test('without a page to listen to, the window\'s events still read', async () => {
+    const { target } = spyTarget()
+    const { calls, read } = reader(queueOf(2), queueOf(1))
+    const clock = { t: 0 }
+    watchApprovals({ boot: { neo_approvals: 1 }, read, target, now: () => clock.t, onQueue: () => {} })
+    await settle()
+    clock.t += 60_000
+    target.dispatchEvent(new Event(FOCUS_EVENT))
+    await settle()
+    assert.equal(calls.n, 2)
+})
+
+test('the hook gives the panel the handle, reads the page\'s visibility, and still starts no timer', () => {
+    const hook = panels.slice(panels.indexOf('export function useApprovals('), panels.indexOf('export function ApprovalsPanel('))
+    assert.ok(has(hook, /page: document/), 'the visibility is heard on the document')
+    assert.ok(has(hook, /reread/), 'the hook gives the handle that reads again')
+    assert.ok(!has(hook, /setInterval|setTimeout|MutationObserver|requestAnimationFrame/), 'rule I11')
+    assert.ok(has(cockpit, /const \{ queue: approvals, reread: rereadApprovals \} = useApprovals\(\)/), 'the cockpit takes the queue and the handle')
+    assert.ok(has(cockpit, /if \(openPanel === 'approvals'\) rereadApprovals\(\)/), 'the panel that is opened reads the queue again')
+    assert.ok(!has(pure, /setInterval|setTimeout|MutationObserver|requestAnimationFrame/), 'nor the rule')
+})
+
+// ---- fix round 2: Escape closes the open panel and the focus goes back on the row -------------------------------------------------
+
+test('Escape closes the approvals\' panel while it is open, and is left alone when it is not', () => {
+    assert.equal(closesOnEscape('Escape', true), true)
+    assert.equal(closesOnEscape('Escape', false), false, 'with the panel shut the key belongs to a dialog or a field')
+    assert.equal(closesOnEscape('Enter', true), false)
+})
+
+test('the focus goes back on the row the reader used, when it is still there', () => {
+    const asked: unknown[] = []
+    const row = { isConnected: true, focus: (o?: unknown) => { asked.push(o) } }
+    assert.equal(giveFocusBack(row), true)
+    assert.deepEqual(asked, [{ preventScroll: true }], 'without scrolling the menu')
+    assert.equal(giveFocusBack({ isConnected: false, focus: () => { throw new Error('no focus on a row that left the page') } }), false)
+    assert.equal(giveFocusBack(null), false, 'a click that was not on the desk\'s own row (the phone\'s drawer) keeps none')
+})
+
+test('Escape is read where the dropdown menus\' Escape is, and it takes the focus back after the desk\'s own handler', () => {
+    assert.ok(has(cockpit, /approvals: openPanel === 'approvals'/), 'the key handler knows whether the panel is open')
+    assert.ok(has(cockpit, /closesOnEscape\(e\.key, menusOpenRef\.current\.approvals\)/), 'through the same rule')
+    assert.ok(has(cockpit, /setTimeout\(\(\) => giveFocusBack\(row\), 0\)/), 'on the next turn, after the desk blurs the focused element')
+    assert.ok(has(cockpit, /approvalsRowRef\.current = forceExpanded \? null : e\.currentTarget/), 'the row used is kept at the click, and not the drawer\'s off-screen copy')
+    assert.ok(has(cockpit, /setOpenPanel\(null\)[\s\S]{0,200}giveFocusBack\(row\)/), 'it closes the panel')
+    assert.ok(markedNear(cockpit, "closesOnEscape(e.key, menusOpenRef.current.approvals)", 6), 'the edit carries its marker')
+})
+
+// ---- fix round 2: a phone cannot tell three lines apart (390 px: the panel was 280 px and the title was cut) ---------------------
+
+/** The text of the block `@media <query> {…}` of the sheet that opens with exactly `query`; '' when there is none. */
+function mediaBlock(query: string): string {
+    const at = css.indexOf(`@media ${query} {`)
+    if (at < 0) return ''
+    const end = css.indexOf('\n}\n', at)
+    return css.slice(at, end + 2)
+}
+
+test('on a narrow screen or under a finger the title wraps on two lines and the panel takes the width there is', () => {
+    const narrow = mediaBlock('(max-width: 480px), (pointer: coarse)')
+    assert.ok(narrow, 'the block was found: a screen up to 480 px, or a coarse pointer, as the cockpit decides under a finger')
+    for (const [what, pattern] of [
+        ['the panel\'s width', /\.nc-approvals-panel\.nc-spa-panel \{[^}]*width: min\(100vw - 24px, 340px\);[^}]*max-width: none;/],
+        ['two lines for the title', /\.nc-approvals-panel \.row \.s \{[^}]*-webkit-line-clamp: 2;[^}]*white-space: normal;/],
+        ['the touch row', /\.nc-approvals-panel \.row \{[^}]*min-height: 44px;/],
+    ] as const) assert.ok(has(narrow, pattern), what)
+    // the desk's touch mode (a mouse on a touch screen, or a tablet) says the same, with its own class
+    for (const [what, pattern] of [
+        ['the panel\'s width', /^html\.neo-touch \.nc-approvals-panel\.nc-spa-panel \{[^}]*width: min\(100vw - 24px, 340px\);[^}]*max-width: none;/m],
+        ['two lines for the title', /^html\.neo-touch \.nc-approvals-panel \.row \.s \{[^}]*-webkit-line-clamp: 2;[^}]*white-space: normal;/m],
+        ['the touch row', /^html\.neo-touch \.nc-approvals-panel \.row \{[^}]*min-height: 44px;/m],
+    ] as const) assert.ok(has(css, pattern), `neo-touch: ${what}`)
+})
+
+test('on a desktop with a mouse the title keeps one line and its tooltip: nothing outside the narrow rules changes it', () => {
+    const outside = css.replace(/@media [^{]+\{[\s\S]*?\n\}\n/g, '').split('\n').filter(line => !line.startsWith('html.neo-touch')).join('\n')
+    const rules = outside.split('\n').filter(line => line.includes('.nc-approvals-panel'))
+    assert.ok(rules.length > 0)
+    assert.ok(!rules.some(line => /line-clamp|width:|max-width|min-height/.test(line) && !/\.amt/.test(line)), 'no width, height or clamp for the mouse')
+    assert.ok(has(panels, /<a key=\{l\.id\} className="row" href=\{l\.route\} title=\{l\.title\}/), 'the tooltip stays on the line')
+    assert.ok(markedNear(css, '.nc-approvals-panel.nc-spa-panel', 8), 'the rules carry the marker and their reason')
+})
+
+// ---- fix round 3: a re-read the page asked for that fails keeps what the row showed; a refusal still hides it -----------------------
+
+/** What makes the page re-read, one way each: the window's focus, the page shown again, the panel opened (the handle). */
+const PAGE_TRIGGERS: [string, (w: Awaited<ReturnType<typeof startedWith>>) => void][] = [
+    ['the window gets the focus', w => w.target.dispatchEvent(new Event(FOCUS_EVENT))],
+    ['the page is shown again', w => turn(w.page, 'visible')],
+    ['the panel is opened', w => w.watch.reread()],
+]
+const FAILURES: [string, unknown][] = [
+    ['an answer that is not a queue', null],
+    ['a network that is down', new Error('network down')],
+    ['a server error', readQueue({ exc: 'Traceback' })],
+]
+
+for (const [asked, trigger] of PAGE_TRIGGERS) {
+    for (const [what, failure] of FAILURES) {
+        test(`${asked}, the reading fails (${what}): the row keeps the queue it showed, and the next good answer replaces it`, async () => {
+            const w = await startedWith({ refused: () => false }, queueOf(2), failure, queueOf(1))
+            w.clock.t += 60_000
+            trigger(w)
+            await settle()
+            assert.equal(w.calls.n, 2, 'it was read again')
+            assert.deepEqual(w.seen.map(q => q && q.count), [2], 'and the row was told nothing: not hidden by a flaky network (wake from sleep, tab restored)')
+            w.clock.t += TWO_SECONDS
+            trigger(w)
+            await settle()
+            assert.deepEqual(w.seen.map(q => q && q.count), [2, 1], 'the next good answer is shown')
+        })
+    }
+}
+
+test('a re-read the page asked for that the server refused (the ledger says 401 or 403) still hides the row', async () => {
+    let refused = false
+    for (const [, trigger] of PAGE_TRIGGERS) {
+        refused = false
+        const w = await startedWith({ refused: () => refused }, queueOf(2), null)
+        refused = true
+        w.clock.t += 60_000
+        trigger(w)
+        await settle()
+        assert.deepEqual(w.seen.map(q => q && q.count), [2, null], 'rights lost, session over: nothing to show')
+        assert.equal(rowShown(w.seen.at(-1)!), false)
+    }
+})
+
+test('with no word on refusals, or a word that cannot be read, a failed page re-read keeps the row: it is never hidden for a guess', async () => {
+    for (const extra of [{}, { refused: () => { throw new Error('the ledger is gone') } }] as Partial<WatchOptions>[]) {
+        const w = await startedWith(extra, queueOf(2), null)
+        w.clock.t += 60_000
+        w.target.dispatchEvent(new Event(FOCUS_EVENT))
+        await settle()
+        assert.deepEqual(w.seen.map(q => q && q.count), [2])
+    }
+})
+
+test('the theme\'s own event keeps its contract: a reading that fails hides the row, refused or not', async () => {
+    for (const refused of [() => false, () => true, undefined]) {
+        const w = await startedWith({ refused }, queueOf(2), null)
+        w.target.dispatchEvent(new Event(APPROVALS_EVENT))
+        await settle()
+        assert.deepEqual(w.seen.map(q => q && q.count), [2, null])
+    }
+})
+
+test('the one more reading an event waited for while a page re-read was on its way is the theme\'s, and keeps the contract', async () => {
+    const { target } = spyTarget()
+    const { page } = fakePage()
+    let release: (q: ApprovalQueue | null) => void = () => {}
+    let n = 0
+    const read = () => { n++; return n === 1 ? Promise.resolve(queueOf(2)) : n === 2 ? new Promise<ApprovalQueue | null>(r => { release = r }) : Promise.resolve(null) }
+    const clock = { t: 0 }
+    const seen: (ApprovalQueue | null)[] = []
+    const watch = watchApprovals({ boot: { neo_approvals: 1 }, read, target, page, now: () => clock.t, refused: () => false, onQueue: q => seen.push(q) })
+    await settle()
+    clock.t += 60_000
+    watch.reread()                                  // the page asks: this reading is on its way
+    target.dispatchEvent(new Event(APPROVALS_EVENT)) // the theme says an approval changed: one more reading after it
+    release(null)                                   // the page's reading fails: kept
+    await settle()
+    assert.equal(n, 3, 'the event\'s reading was made after it')
+    assert.deepEqual(seen.map(q => q && q.count), [2, null], 'and that one, the theme\'s, tells that it failed')
+})
+
+// the cockpit's own composition: the ledger of refused polls and the reading, as SpaPanels.tsx wires them
+function ledgerWatch(statuses: number[]) {
+    const ledger = new RefusedPolls()
+    const fetched: string[] = []
+    const doFetch = async (url: string): Promise<PollResponse> => {
+        fetched.push(url)
+        const status = statuses.length > 1 ? statuses.shift()! : statuses[0]!
+        if (status === 0) throw new Error('network down')
+        return { ok: status === 200, status, json: async () => ({ message: answer(2) }) }
+    }
+    const read = async () => readQueue(await guardedGet<unknown>(ledger, QUEUE_METHOD, undefined, doFetch))
+    const refused = () => !ledger.allows(pollKey(QUEUE_METHOD))
+    return { ledger, fetched, read, refused }
+}
+
+test('through the ledger of refused polls: a lost network or a server error keeps the row, a 401 or a 403 hides it and nothing is asked again', async () => {
+    for (const refusal of [401, 403]) {
+        const { fetched, read, refused } = ledgerWatch([200, 0, 500, refusal])
+        const { target } = spyTarget()
+        const seen: (ApprovalQueue | null)[] = []
+        const clock = { t: 100_000 }
+        watchApprovals({ boot: { neo_approvals: 1 }, read, refused, target, now: () => clock.t, onQueue: q => seen.push(q) })
+        await settle()
+        for (const [step, shown] of [['the network is down', [2]], ['the server fails', [2]], [`the server says ${refusal}`, [2, null]]] as const) {
+            clock.t += 60_000
+            target.dispatchEvent(new Event(FOCUS_EVENT))
+            await settle()
+            assert.deepEqual(seen.map(q => q && q.count), shown, step)
+        }
+        assert.equal(fetched.length, 4)
+        clock.t += 60_000
+        target.dispatchEvent(new Event(FOCUS_EVENT))
+        await settle()
+        assert.equal(fetched.length, 4, 'a refused poll is not asked again until the page is loaded')
+        assert.equal(seen.at(-1), null, 'and the row stays hidden')
+    }
+})
+
+test('the hook gives the watch the ledger\'s word, and both read the same method', () => {
+    const hook = panels.slice(panels.indexOf('export function useApprovals('), panels.indexOf('export function ApprovalsPanel('))
+    assert.ok(has(hook, /refused: \(\) => !refusedPolls\.allows\(pollKey\(QUEUE_METHOD\)\)/), 'the ledger says whether the server refused')
+    assert.ok(has(panels, /import \{[^}]*\bQUEUE_METHOD\b[^}]*\} from '\.\/approvalRow'/), 'the constant comes from the pure file')
+    assert.ok(has(panels, /import \{[^}]*\bpollKey\b[^}]*\} from '\.\/refusedPolls'/), 'and the key from the ledger\'s own')
+    assert.ok(markedNear(panels, 'refused: () => !refusedPolls.allows(pollKey(QUEUE_METHOD))', 8), 'the edit carries its marker and its reason')
 })

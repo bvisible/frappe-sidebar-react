@@ -37,7 +37,7 @@ import { NeoLogo } from './NeoLogo'
 import { NotificationsPanel, SynkPanel, HelpPanel, MailMenu, MailPanel, FavoritesPanel, EventsPanel, useDayEvents, useDayReminders, fetchFavorites, apiPost, useUnreadNotifications, useUnreadSynk, type CockpitFavorite } from './SpaPanels'
 //// Neoffice — the menu's row « To validate » (neoffice-maintenance#4082, src/approvalRow.ts): what waits for the reader's yes
 import { ApprovalsPanel, useApprovals } from './SpaPanels'
-import { rowShown, badgeText } from './approvalRow'
+import { rowShown, badgeText, giveFocusBack } from './approvalRow'
 //// Neoffice — the ledger of refused polls (src/refusedPolls.ts, maintenance#1424)
 import { isRefusal, refusedPolls } from './refusedPolls'
 //// Neoffice — Escape closes the dropdown menus (src/menuKeys.ts, maintenance#1622)
@@ -495,7 +495,8 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
     //// Neoffice — what waits for the reader's yes (neoffice-maintenance#4082): null, and nothing asked, while the
     //// boot has no `neo_approvals` (a portal account, an app with no boot); otherwise read at the start and again when the
     //// theme says an approval changed (approvalRow.ts). The row above the favourites shows it only while something waits.
-    const approvals = useApprovals()
+    //// Neoffice — and read again when the page is shown again, when the window gets the focus and when the panel is opened (SpaPanels.tsx `useApprovals`)
+    const { queue: approvals, reread: rereadApprovals } = useApprovals()
     // SPA companion panels (notifications / synk / help): the desk provides
     // these through its own modules (onBell/onSynk/onHelp); SPA surfaces get
     // the embedded light panels so the rail behaves the same everywhere
@@ -503,6 +504,8 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
     const [openPanel, setOpenPanel] = useState<null | 'bell' | 'synk' | 'help' | 'mailmenu' | 'mail' | 'favorites' | 'events' | 'approvals'>(null)
     //// Neoffice — the panel goes with its row: the last line answered somewhere else closes it (and it does not come back by itself)
     useEffect(() => { if (openPanel === 'approvals' && !rowShown(approvals)) setOpenPanel(null) }, [openPanel, approvals])
+    //// Neoffice — the panel opens on fresh lines (a Vue app has no event to say the queue changed); skipped within 2 s of the last reading
+    useEffect(() => { if (openPanel === 'approvals') rereadApprovals() }, [openPanel, rereadApprovals])
     const spaPanels = env === 'spa'
     const { events, todayCount } = useDayEvents()
     const { reminders } = useDayReminders()
@@ -791,14 +794,25 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
     //// button that was USED, kept at the click: the sidebar is drawn twice (the visible one and the mobile drawer's, off screen),
     //// so a `ref` on the JSX would point at the last of the two, the drawer's, and the focus would leave the screen.
     const switchRef = useRef<HTMLButtonElement | null>(null)
-    const menusOpenRef = useRef({ app: false, any: false })
+    //// Neoffice — `approvals`: the panel of the row « To validate » is open (Escape closes it, below)
+    const menusOpenRef = useRef({ app: false, any: false, approvals: false })
+    //// Neoffice — the row « To validate » the reader used, kept at the click for the same reason as `switchRef`: the focus goes back on it
+    const approvalsRowRef = useRef<HTMLButtonElement | null>(null)
     //// Neoffice — « Display » (19.11) closes as the other menus do, on a click elsewhere and on Escape
-    menusOpenRef.current = { app: appMenuOpen, any: appMenuOpen || userMenuOpen || displayOpen }
+    menusOpenRef.current = { app: appMenuOpen, any: appMenuOpen || userMenuOpen || displayOpen, approvals: openPanel === 'approvals' }
     useEffect(() => {
         const onDown = (e: MouseEvent) => {
             if (!rootRef.current?.contains(e.target as Node)) { setAppMenuOpen(false); setUserMenuOpen(false); setDisplayOpen(false); setOpenPanel(null); setFlyout(null) }
         }
         const onKey = (e: KeyboardEvent) => {
+            //// Neoffice — Escape closes the open panel of the row « To validate » (only a second click or × did) and the focus goes back on the
+            //// row, as for the menus below. Same rule: with the panel shut the key belongs to someone else (a dialog, a field). The desk's own
+            //// Escape handler blurs the focused element once this one has run, so the focus goes back on the next turn.
+            if (closesOnEscape(e.key, menusOpenRef.current.approvals)) {
+                const row = approvalsRowRef.current
+                setOpenPanel(null)
+                setTimeout(() => giveFocusBack(row), 0)
+            }
             if (!closesOnEscape(e.key, menusOpenRef.current.any)) return
             const button = menusOpenRef.current.app ? switchRef.current : null
             setAppMenuOpen(false); setUserMenuOpen(false); setDisplayOpen(false)
@@ -2573,7 +2587,8 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
                         aria-label={`${tr('To validate')} (${approvals ? approvals.count : 0})`}
                         aria-expanded={openPanel === 'approvals'}
                         //// the phone's drawer (z-index above the panels) would hide the panel it opens: it is put away as the panel comes
-                        onClick={() => { setOpenPanel(p => p === 'approvals' ? null : 'approvals'); if (forceExpanded) setMobileOpen(false) }}>
+                        //// the row used is kept for the focus Escape gives back, and not the drawer's copy: it is off screen once the drawer is put away
+                        onClick={(e) => { approvalsRowRef.current = forceExpanded ? null : e.currentTarget; setOpenPanel(p => p === 'approvals' ? null : 'approvals'); if (forceExpanded) setMobileOpen(false) }}>
                         <span className="fi"><ThemeIcon name="check-circle" size={18} fallback={<FileCheck size={16} strokeWidth={1.7} />} /></span>
                         {exp && <span className="fl">{tr('To validate')}</span>}
                         <span className="fc">{badgeText(approvals ? approvals.count : 0)}</span>

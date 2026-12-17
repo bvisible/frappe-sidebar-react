@@ -1073,6 +1073,19 @@ html.neo-touch .nc-approvals-trigger { min-height: 44px; }
   flex-shrink: 0; margin-left: auto; padding-left: 8px;
   font-size: 12.5px; font-weight: 600; color: var(--nc-ink); font-variant-numeric: tabular-nums; white-space: nowrap;
 }
+/* //// Neoffice — the same panel on a phone: three lines could not be told apart (390 px: the panel was 280 px wide, `calc(100vw - 110px)`, and a
+   title was cut to « Journal Entry JE-2026-0… »; a `title` tooltip does not exist under a finger). On a narrow screen (up to 480 px) or under a
+   finger (a coarse pointer, or the desk's touch mode `html.neo-touch`: the same decision as the 44 px rows above) the title wraps on two lines
+   and the panel takes the width there is, `min(100vw - 24px, 340px)`, with a row that stays 44 px high. A desktop with a mouse keeps one line
+   and its tooltip. `max-width: none` lifts the 110 px that the companion panels leave for the rail: on a phone there is no rail beside it. */
+@media (max-width: 480px), (pointer: coarse) {
+  .nc-approvals-panel.nc-spa-panel { width: min(100vw - 24px, 340px); max-width: none; }
+  .nc-approvals-panel .row .s { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
+  .nc-approvals-panel .row { min-height: 44px; }
+}
+html.neo-touch .nc-approvals-panel.nc-spa-panel { width: min(100vw - 24px, 340px); max-width: none; }
+html.neo-touch .nc-approvals-panel .row .s { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
+html.neo-touch .nc-approvals-panel .row { min-height: 44px; }
 
 /* favorites rows: the label aligns with the panel title (16px), the ✕ sits
    in the same right column as the header ✕ — the row carries no padding of

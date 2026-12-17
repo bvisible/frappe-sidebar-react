@@ -12,6 +12,13 @@
 // of approval_form.js: after every request and answer, and on the realtime event the server publishes) - no timer, no observer
 // over the desk (rule I11 of the interface).
 //
+// That event is the desk's own: a Vue app (Mint, Raven, LMS, Drive) loads the cockpit but not the theme's approval_notice.js, so
+// its open page kept the count it read at load. It reads again, still without a timer, when the page is shown again, when its window
+// gets the focus and when the panel is opened (`shouldReread` decides: never while a reading is on its way, nor within 2 s of the
+// last answer, so that the focus and the visibility that come together with a tab make one reading). Those re-reads fire when the network
+// is flaky (a wake from sleep, a tab restored): one that fails leaves the row as it was, and only a refusal (401, 403: the ledger of
+// refused polls) takes it away; the theme's own event keeps its word, a reading that fails shows nothing.
+//
 // What a person typed (a title, a name) is only ever text: this file never builds markup, and React writes what it hands over.
 
 /** The theme's event: an approval was asked, answered, refused or recalled (`document`, bubbling to `window`). */
@@ -22,6 +29,14 @@ export const APPROVALS_PAGE = '/app/approvals'
 export const PANEL_ROWS = 3
 /** The badge never says more than this: above, « 99+ ». */
 export const BADGE_MAX = 99
+/** The window's own event: the cockpit is in front of the reader again. */
+export const FOCUS_EVENT = 'focus'
+/** The page's event: it was hidden or shown (`visibilityState` says which). */
+export const VISIBILITY_EVENT = 'visibilitychange'
+/** A re-read that the page asks for itself waits at least this long (ms) after the last answer. */
+export const REREAD_GAP_MS = 2000
+/** The theme's method that answers the reader's queue (neoffice_theme approvals/queue.py): what is read, and the key of its poll in the ledger of refusals. */
+export const QUEUE_METHOD = 'neoffice_theme.approvals.queue.get_queue'
 
 /** A line of the queue's `awaiting_me`, as far as the menu reads it (neoffice_theme approvals/queue.py `_row`). */
 export interface QueueRow {
@@ -182,42 +197,105 @@ export function metaLine(line: ApprovalLine, tr: (text: string, args?: (string |
     return [who, line.since].filter(Boolean).join(' · ')
 }
 
+/** What the decision to read again looks at: whether a reading is on its way, and when the last one was answered (the clock's
+ *  milliseconds; null before the first answer). A reading that failed was answered too. */
+export interface ReadingState {
+    reading: boolean
+    lastAnswerAt: number | null
+}
+
+/** Whether a re-read that the page asks for itself (shown again, focused, panel opened) is worth a request now: not while a
+ *  reading is on its way, not within 2 s of the last answer, otherwise yes. A clock that went back cannot say it is too soon. */
+export function shouldReread(state: ReadingState, now: number, gap: number = REREAD_GAP_MS): boolean {
+    if (state.reading) return false
+    if (state.lastAnswerAt === null) return true
+    const elapsed = now - state.lastAnswerAt
+    return elapsed < 0 || elapsed >= gap
+}
+
+/** The page whose visibility is heard (`document`). */
+export type PageLike = Pick<EventTarget, 'addEventListener' | 'removeEventListener'> & { readonly visibilityState: string }
+
 export interface WatchOptions {
     /** `frappe.boot`, or what stands in for it. */
     boot: unknown
     /** The reading of the queue: a queue, or null when it was refused or failed. */
     read: () => Promise<ApprovalQueue | null>
-    /** Where the theme's event is heard: the window (the event is sent on `document` and bubbles up to it). */
+    /** Whether the server refused the reading (401 or 403: the ledger of refused polls says it), asked when a reading failed. */
+    refused?: () => boolean
+    /** Where the theme's event and the focus are heard: the window (the theme's event is sent on `document` and bubbles up to it). */
     target: Pick<EventTarget, 'addEventListener' | 'removeEventListener'>
+    /** Where the page's coming back into view is heard: the document. Without it only the window's events read again. */
+    page?: PageLike
+    /** The clock, in milliseconds; `Date.now` when not given (a test gives its own). */
+    now?: () => number
     onQueue: (queue: ApprovalQueue | null) => void
 }
 
-/** Reads the queue once, then again each time the theme says an approval changed; returns what stops it. With the boot's flag
- *  absent it does nothing at all: no reading, no listener. A change that comes while a reading is on its way makes one more
- *  reading after it (the last word of the server is the one shown), never one in parallel. A reading that fails tells null. */
-export function watchApprovals(o: WatchOptions): () => void {
-    if (!approvalsOn(o.boot)) return () => {}
+export interface ApprovalsWatch {
+    /** Stops listening; an answer that is still on its way is told to nobody. */
+    stop: () => void
+    /** Asks for a re-read the way the page does (the panel was opened): taken or skipped by `shouldReread`. */
+    reread: () => void
+}
+
+const NOTHING: ApprovalsWatch = { stop: () => {}, reread: () => {} }
+
+/** Reads the queue once, then again each time the theme says an approval changed, and each time the page is shown again, gets the
+ *  focus or opens the panel (`reread`; skipped by `shouldReread`). Returns what stops it and the handle that reads again. With the
+ *  boot's flag absent it does nothing at all: no reading, no listener. A change the theme tells while a reading is on its way
+ *  makes one more reading after it (the last word of the server is the one shown), never one in parallel; a re-read the page asks
+ *  for in the same moment is simply skipped. A reading the theme's word asked for (and the first one) that fails tells null. A
+ *  re-read the page asked for (focus, shown again, panel opened) fires just when the network is flaky (a wake from sleep, a tab
+ *  restored): when it fails the row keeps the queue it showed, unless the server refused it (`refused`: the ledger's word, 401 or
+ *  403 - rights lost, session over), which still hides the row. */
+export function watchApprovals(o: WatchOptions): ApprovalsWatch {
+    if (!approvalsOn(o.boot)) return NOTHING
+    const clock = o.now ?? Date.now
     let alive = true
     let reading = false
     let again = false
-    const load = () => {
+    let lastAnswerAt: number | null = null
+    const refusedNow = (): boolean => { try { return Boolean(o.refused?.()) } catch { return false } }
+    /** `byPage`: the reading was asked by the page itself (focus, shown again, panel opened), not by the theme's word. */
+    const load = (byPage: boolean) => {
         if (!alive) return
-        if (reading) { again = true; return }
+        if (reading) { if (!byPage) again = true; return }
         reading = true
         let asked: Promise<ApprovalQueue | null>
         try { asked = Promise.resolve(o.read()) } catch { asked = Promise.resolve(null) }
         asked.catch(() => null).then(queue => {
             reading = false
+            lastAnswerAt = clock()
             if (!alive) return
-            o.onQueue(queue)
-            if (again) { again = false; load() }
+            if (queue !== null || !byPage || refusedNow()) o.onQueue(queue)
+            if (again) { again = false; load(false) }
         })
     }
-    o.target.addEventListener(APPROVALS_EVENT, load)
-    load()
-    return () => {
-        if (!alive) return
-        alive = false
-        o.target.removeEventListener(APPROVALS_EVENT, load)
+    const changed = () => load(false)
+    const reread = () => { if (alive && shouldReread({ reading, lastAnswerAt }, clock())) load(true) }
+    const shown = () => { if (o.page && o.page.visibilityState === 'visible') reread() }
+    o.target.addEventListener(APPROVALS_EVENT, changed)
+    o.target.addEventListener(FOCUS_EVENT, reread)
+    o.page?.addEventListener(VISIBILITY_EVENT, shown)
+    load(false)
+    return {
+        stop: () => {
+            if (!alive) return
+            alive = false
+            o.target.removeEventListener(APPROVALS_EVENT, changed)
+            o.target.removeEventListener(FOCUS_EVENT, reread)
+            o.page?.removeEventListener(VISIBILITY_EVENT, shown)
+        },
+        reread,
     }
+}
+
+/** What takes the focus back when Escape closes the panel: the row the reader used, which the click kept (the menu is drawn twice,
+ *  and the phone's drawer is off screen: a `ref` in the markup would point at the wrong one). A row that left the page, or none,
+ *  takes nothing. Says whether it took it. */
+export function giveFocusBack(row: { isConnected: boolean; focus: (options?: FocusOptions) => void } | null): boolean {
+    if (!row || !row.isConnected) return false
+    row.focus({ preventScroll: true })
+    return true
 }

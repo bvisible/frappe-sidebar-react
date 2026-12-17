@@ -16,13 +16,13 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { ExternalLink, Search, SquarePen, CalendarDays, CalendarClock, AlarmClock, ArrowRight } from 'lucide-react' //// Neoffice — ArrowRight: the « See all » link of the approvals panel (ApprovalsPanel below)
 import { cn } from './utils'
 //// Neoffice — the menu's row « To validate » (src/approvalRow.ts, neoffice-maintenance#4082) ////
-import { watchApprovals, readQueue, panelLines, metaLine, APPROVALS_PAGE, type ApprovalQueue } from './approvalRow'
+import { watchApprovals, readQueue, panelLines, metaLine, APPROVALS_PAGE, QUEUE_METHOD, type ApprovalQueue, type ApprovalsWatch } from './approvalRow'
 import { plainClick } from './navLink'
 import { deskPath } from './pageNav'
 // //// Neoffice — « Demander de l'aide » in the help panel (src/assistLoader.ts) ////
 import { loadAssist } from './assistLoader'
 //// Neoffice — a poll the server refuses (401/403) stops until the page is reloaded (src/refusedPolls.ts, maintenance#1424)
-import { guardedGet, refusedPolls } from './refusedPolls'
+import { guardedGet, pollKey, refusedPolls } from './refusedPolls'
 
 const POLL_MS = 60_000
 
@@ -697,20 +697,34 @@ export function FavoritesPanel({ tr, favorites, onNavigate, onRemove, onClose }:
 //// page is loaded again, silently. Without `frappe.boot.neo_approvals` (a portal account, an app with no boot) the hook
 //// asks nothing and listens to nothing.
 export async function fetchApprovals(): Promise<ApprovalQueue | null> {
-    return readQueue(await api<unknown>('neoffice_theme.approvals.queue.get_queue'))
+    return readQueue(await api<unknown>(QUEUE_METHOD))
 }
 
-/** The reader's queue, read once and again when the theme says an approval changed (`nf-approvals-changed`); null while there is
- *  nothing to show. No timer, no observer: the theme says when it changes. */
-export function useApprovals(): ApprovalQueue | null {
+//// Neoffice — a Vue app (Mint, Raven, LMS, Drive…) has no `nf-approvals-changed`: that event is sent by the theme's approval_notice.js,
+//// which only the desk loads, so its open page kept the count it read at load (seen on Mint: « 2 » against a server's 1 after a
+//// refusal). The queue is also read again when the page is shown again (`document`'s visibility), when the window gets the focus and
+//// when the panel is opened (`reread`, taken or skipped by approvalRow.ts' `shouldReread`): no timer, no observer. The desk keeps its event.
+/** The reader's queue, read once and again when the theme says an approval changed (`nf-approvals-changed`), when the page is shown
+ *  again, when its window gets the focus and, through `reread`, when the panel is opened. null while there is nothing to show. */
+export function useApprovals(): { queue: ApprovalQueue | null; reread: () => void } {
     const [queue, setQueue] = useState<ApprovalQueue | null>(null)
-    useEffect(() => watchApprovals({
-        boot: (window as unknown as { frappe?: { boot?: unknown } }).frappe?.boot,
-        read: fetchApprovals,
-        target: window,
-        onQueue: setQueue,
-    }), [])
-    return queue
+    const watch = useRef<ApprovalsWatch | null>(null)
+    useEffect(() => {
+        const started = watchApprovals({
+            boot: (window as unknown as { frappe?: { boot?: unknown } }).frappe?.boot,
+            read: fetchApprovals,
+            //// Neoffice — a re-read the page asked for (focus, shown again, panel opened) that fails keeps the row; a refusal (401/403,
+            //// which the ledger of refused polls has noted) hides it: rights lost or session over leave nothing to show.
+            refused: () => !refusedPolls.allows(pollKey(QUEUE_METHOD)),
+            target: window,
+            page: document,
+            onQueue: setQueue,
+        })
+        watch.current = started
+        return () => { watch.current = null; started.stop() }
+    }, [])
+    const reread = useCallback(() => { watch.current?.reread() }, [])
+    return { queue, reread }
 }
 
 /** The first three lines of the queue and « See all »: each line opens its page, as a link (a ⌘-click is the browser's). */
