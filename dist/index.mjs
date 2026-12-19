@@ -1177,21 +1177,39 @@ function closesOnEscape(key, aMenuIsOpen) {
 }
 
 // src/noraLoader.ts
-var loadingChain = null;
-var loadScript2 = (src) => new Promise((resolve, reject) => {
-  const s = document.createElement("script");
+var ASSETS_METHOD = "/api/method/nora.api.spa_assets.quick_chat_assets";
+var NORA_ASSET = /^\/assets\/nora\/[A-Za-z0-9_\-./]+(\?v=\d+)?$/;
+var loading = /* @__PURE__ */ new WeakMap();
+var loadScript2 = (w, src) => new Promise((resolve, reject) => {
+  const s = w.document.createElement("script");
   s.src = src;
   s.onload = () => resolve();
   s.onerror = () => reject(new Error("failed: " + src));
-  document.head.appendChild(s);
+  w.document.head.appendChild(s);
 });
-var loadCss = (href) => {
-  if (document.querySelector(`link[href="${href}"]`)) return;
-  const l = document.createElement("link");
+var loadCss = (w, href) => new Promise((resolve) => {
+  if (w.document.querySelector(`link[href="${href}"]`)) return resolve();
+  const l = w.document.createElement("link");
   l.rel = "stylesheet";
   l.href = href;
-  document.head.appendChild(l);
-};
+  l.onload = () => resolve();
+  l.onerror = () => {
+    console.warn("[neocockpit] NORA sheet not loaded: " + href);
+    resolve();
+  };
+  w.document.head.appendChild(l);
+});
+async function askAssets(w) {
+  const r = await w.fetch(ASSETS_METHOD, { credentials: "include", headers: { Accept: "application/json" } });
+  if (!r.ok) return null;
+  const body = await r.json().catch(() => null);
+  const m = body && body.message;
+  const lists = [m && m.css, m && m.js];
+  if (!lists.every(Array.isArray)) return null;
+  const [css, js] = lists;
+  if (!js.length || ![...css, ...js].every((u) => typeof u === "string" && NORA_ASSET.test(u) && !u.includes(".."))) return null;
+  return { css, js };
+}
 function installShims(w) {
   w.__ = w.__ || ((t, args) => {
     let s = String(t);
@@ -1206,7 +1224,9 @@ function installShims(w) {
       o = o[p];
     });
   });
+  f.csrf_token = f.csrf_token || w.csrf_token;
   f.boot = f.boot || {};
+  f.boot.lang = f.boot.lang || w.document?.documentElement?.lang || "fr";
   f.session = f.session || {};
   f.session.user = f.session.user || f.boot?.user?.name || f.boot?.user?.email || "Guest";
   f.ui = f.ui || {};
@@ -1216,7 +1236,7 @@ function installShims(w) {
         "Content-Type": "application/json",
         "X-Frappe-CSRF-Token": w.csrf_token || f.csrf_token || ""
       };
-      return fetch("/api/method/" + opts.method, {
+      return w.fetch("/api/method/" + opts.method, {
         method: "POST",
         headers,
         credentials: "include",
@@ -1235,31 +1255,55 @@ function installShims(w) {
   }
   f.xcall = f.xcall || ((method, args) => new Promise((resolve, reject) => f.call({ method, args, callback: (r) => resolve(r.message), error: reject })));
   f.show_alert = f.show_alert || ((o) => console.info("[nora]", typeof o === "string" ? o : o?.message));
-  f.get_route = f.get_route || (() => location.pathname.split("/").filter(Boolean));
+  f.get_route = f.get_route || (() => w.location.pathname.split("/").filter(Boolean));
   f.realtime = f.realtime || { on() {
   }, off() {
   } };
   f.after_ajax = f.after_ajax || ((fn) => Promise.resolve().then(() => fn && fn()));
-  f.require = f.require || ((srcs, cb) => Promise.all((Array.isArray(srcs) ? srcs : [srcs]).map(loadScript2)).then(() => cb && cb()));
+  f.require = f.require || ((srcs, cb) => Promise.all((Array.isArray(srcs) ? srcs : [srcs]).map((s) => loadScript2(w, s))).then(() => cb && cb()));
+  f.set_route = f.set_route || ((...parts) => {
+    const rest = parts.flat().filter(Boolean).map(String);
+    if (/^(List|Form)$/i.test(rest[0] || "")) rest.shift();
+    const [doctype, ...tail] = rest;
+    const slug = (doctype || "").toLowerCase().replace(/\s+/g, "-");
+    const query = Object.entries(f.route_options || {}).map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(typeof v === "string" ? v : JSON.stringify(v))}`).join("&");
+    f.route_options = null;
+    w.location.assign("/app/" + [slug, ...tail.map(encodeURIComponent)].join("/") + (query ? "?" + query : ""));
+  });
+  f.defaults = f.defaults || { get_default: (key) => key === "currency" ? f.boot.currency : f.boot.sysdefaults?.[key] };
+  f.utils = f.utils || {};
+  f.utils.copy_to_clipboard = f.utils.copy_to_clipboard || ((text2) => w.navigator?.clipboard?.writeText(text2));
+  w.format_currency = w.format_currency || ((value, currency) => {
+    try {
+      return new Intl.NumberFormat(f.boot.lang, { style: "currency", currency: currency || f.boot.currency || "CHF" }).format(Number(value) || 0);
+    } catch {
+      return String(value);
+    }
+  });
 }
-function openNoraQuickChat() {
-  const w = window;
-  if (!loadingChain) {
-    loadingChain = (async () => {
-      try {
-        if (!w.$ || !w.jQuery) await loadScript2("/assets/frappe/js/lib/jquery/jquery.min.js");
-        installShims(w);
-        loadCss("/assets/nora/css/nora_voice_overlay.css?v=2");
-        loadCss("/assets/nora/css/nora_quick_chat.css?v=23");
-        await loadScript2("/assets/nora/js/nora_quick_chat.js?v=45");
-        return true;
-      } catch (e) {
-        console.warn("[neocockpit] NORA quick chat unavailable on this surface", e);
-        return false;
-      }
-    })();
-  }
-  loadingChain.then((ok) => {
+function loadQuickChat(w = window) {
+  const known = loading.get(w);
+  if (known) return known;
+  const chain = (async () => {
+    try {
+      const assets = await askAssets(w);
+      if (!assets) throw new Error("nora gave no files for its chat");
+      if (!w.$ || !w.jQuery) await loadScript2(w, "/assets/frappe/js/lib/jquery/jquery.min.js");
+      installShims(w);
+      await Promise.all(assets.css.map((href) => loadCss(w, href)));
+      for (const src of assets.js) await loadScript2(w, src);
+      return true;
+    } catch (e) {
+      console.warn("[neocockpit] NORA quick chat unavailable on this surface", e);
+      loading.delete(w);
+      return false;
+    }
+  })();
+  loading.set(w, chain);
+  return chain;
+}
+function openNoraQuickChat(w = window) {
+  loadQuickChat(w).then((ok) => {
     if (!ok) return;
     if (w.frappe?.ui?.NoraQuickChat?.show) w.frappe.ui.NoraQuickChat.show();
     else if (w.nora?.quick_chat?.show) w.nora.quick_chat.show();
