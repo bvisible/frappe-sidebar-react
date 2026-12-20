@@ -1206,6 +1206,17 @@ function openNoraQuickChat(w = window) {
     else if (w.nora?.quick_chat?.show) w.nora.quick_chat.show();
   });
 }
+async function openNoraSearchBar(w = window) {
+  if (!w.nora?.shell_bar && !await loadQuickChat(w)) return false;
+  const bar = w.nora?.shell_bar;
+  if (typeof bar?.open !== "function") return false;
+  try {
+    return Boolean(await bar.open());
+  } catch (e) {
+    console.warn("[neocockpit] NORA search bar did not open", e);
+    return false;
+  }
+}
 
 // src/noraOrb.ts
 var import_react2 = require("react");
@@ -3233,18 +3244,27 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
     };
   }, []);
   const searchRef = (0, import_react3.useRef)(null);
+  const barOpens = env !== "desk" && !deskless;
+  const [searchLoading, setSearchLoading] = (0, import_react3.useState)(false);
+  const openSearchBar = (0, import_react3.useCallback)((fallback) => {
+    if (!barOpens) return fallback();
+    setSearchLoading(true);
+    openNoraSearchBar().then((opened) => {
+      if (!opened) fallback();
+    }, fallback).finally(() => setSearchLoading(false));
+  }, [barOpens]);
   (0, import_react3.useEffect)(() => {
     const onKey = (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "g") {
         e.preventDefault();
         setMobileOpen(false);
         if (onSearch) onSearch();
-        else searchRef.current?.focus();
+        else openSearchBar(() => searchRef.current?.focus());
       }
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [onSearch]);
+  }, [onSearch, openSearchBar]);
   const submitSearch = (q) => {
     if (q.trim()) navigate("/app/search?q=" + encodeURIComponent(q.trim()));
   };
@@ -3849,9 +3869,13 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
           ...onSearch ? { onClick: () => onSearch() } : {},
           ...!exp ? tipProps(tr("Search\u2026")) : {},
           style: pageSearch ? { display: "none" } : void 0,
+          onMouseEnter: !onSearch && barOpens ? () => {
+            void loadQuickChat();
+          } : void 0,
           onClick: (e) => {
             if (env === "desk") return;
             const input = e.currentTarget.querySelector("input");
+            if (input && !onSearch && barOpens) return openSearchBar(() => input.focus());
             if (input) input.focus();
             else setPinned(true);
           },
@@ -3863,7 +3887,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
                 ref: forceExpanded ? void 0 : searchRef,
                 placeholder: tr("Search\u2026"),
                 readOnly: !!onSearch,
-                style: onSearch ? { cursor: "pointer" } : void 0,
+                style: searchLoading ? { cursor: "progress" } : onSearch ? { cursor: "pointer" } : void 0,
                 onClick: onSearch ? () => onSearch() : void 0,
                 onKeyDown: onSearch || env === "desk" ? void 0 : (e) => {
                   if (e.key === "Enter") submitSearch(e.target.value);
@@ -4690,7 +4714,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
         onClick: () => {
           if (pageSearch) focusPageSearch();
           else if (onSearch) onSearch();
-          else setMobileOpen(true);
+          else openSearchBar(() => setMobileOpen(true));
         },
         children: [
           /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_lucide_react2.Search, { size: 16, strokeWidth: 1.7 }),
