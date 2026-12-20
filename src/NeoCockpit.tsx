@@ -42,7 +42,7 @@ import { rowShown, badgeText, giveFocusBack } from './approvalRow'
 import { isRefusal, refusedPolls } from './refusedPolls'
 //// Neoffice — Escape closes the dropdown menus (src/menuKeys.ts, maintenance#1622)
 import { closesOnEscape } from './menuKeys'
-import { loadQuickChat, openNoraQuickChat, openNoraSearchBar } from './noraLoader'
+import { openNoraQuickChat, openNoraSearchBar, warmNoraBar } from './noraLoader'
 // //// Neoffice — NORA's orb in her button, in every app that mounts the cockpit (src/noraOrb.ts) ////
 import { NoraOrbIcon } from './noraOrb'
 //// Neoffice — Neoffice's icon and name in the tab of every surface (neofficeTab.ts).
@@ -1980,8 +1980,8 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
         setUserUiPref('desk_theme', deskTheme).catch(() => {})
     }, [setUserUiPref, applyColorModeToDom])
     const openCalculator = () => { (window as unknown as FrappeWin).frappe?.ui?.NeofficeCalculatorDialog?.show?.() }
-    // SPA surfaces lazy-load the REAL desk overlay (noraLoader shim) — the
-    // /app/nora-chat route never existed, the button only opens the dialog
+    // //// Neoffice — off the desk, the button opens her conversation in the desk's answering bar, through nora's door (noraLoader:
+    // the door is the one loader of the bar and the conversation). The /app/nora-chat route never existed.
     const triggerNora = () => { if (onNora) onNora(); else openNoraQuickChat() }
     const triggerBell = () => { if (onBell) onBell(); else navigate('/app/notification-log') }
     const switchFormWidth = useCallback((value: string) => {
@@ -2572,7 +2572,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
                     //// Neoffice — hidden, not unmounted, while a page's box stands in its place (21.10.2026)
                     style={pageSearch ? { display: 'none' } : undefined}
                     //// Neoffice — the bar's files are fetched when the pointer comes (first press then waits less), where nothing else loads them
-                    onMouseEnter={!onSearch && barOpens ? () => { void loadQuickChat() } : undefined}
+                    onMouseEnter={!onSearch && barOpens ? () => { void warmNoraBar() } : undefined}
                     onClick={(e) => {
                         if (env === 'desk') return // the desk opens its centered overlay on mousedown
                         const input = e.currentTarget.querySelector('input') as HTMLInputElement | null
