@@ -7,7 +7,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { loadQuickChat, openNoraQuickChat } from '../src/noraLoader.ts'
+import { loadQuickChat, openNoraQuickChat, openNoraSearchBar } from '../src/noraLoader.ts'
 
 const CSS = ['/assets/nora/css/nora_tokens.css?v=7', '/assets/nora/css/nora_quick_chat.css?v=77']
 const JS = ['/assets/nora/js/nora_quick_chat.js?v=190', '/assets/nora/js/nora_chat/nora_chat_cards.js?v=21']
@@ -149,4 +149,70 @@ test('opening shows the chat once its files are in', async () => {
     await settle(loadQuickChat(win), appended)
     for (let turn = 0; turn < 10; turn++) await new Promise((resolve) => setImmediate(resolve))
     assert.equal(shown, 1)
+})
+
+// //// Neoffice — the shell's search field opens the desk's answering bar (20.12.2026, « une seule barre »).
+// The door to it is nora's (`nora.shell_bar`, one of the files nora names for its chat); these tests pin that the field
+// loads it once, opens it, never loads a second copy over a page that already carries one, and leaves the field to do what
+// it did before when nora gives this person no bar.
+
+/** Plays the arrival of the door: the first script the loader appends brings `nora.shell_bar`. */
+function withDoor(win: Record<string, unknown>, appended: Element[], door: unknown) {
+    const head = (win.document as { head: { appendChild: (element: Element) => void } }).head
+    const push = head.appendChild
+    head.appendChild = (element: Element) => {
+        push(element)
+        if (element.tag === 'script') win.nora = { shell_bar: door }
+    }
+}
+
+test('the search field loads nora\'s files once and opens the bar', async () => {
+    const { win, appended, calls } = fakeWindow({ message: { css: CSS, js: JS } })
+    let opened = 0
+    withDoor(win, appended, { open: async () => { opened++; return true } })
+    assert.equal(await settle(openNoraSearchBar(win), appended), true)
+    assert.equal(opened, 1)
+    assert.deepEqual(calls, ['/api/method/nora.api.spa_assets.quick_chat_assets'])
+    assert.equal(await openNoraSearchBar(win), true, 'the second press finds the door there')
+    assert.equal(calls.length, 1, 'and asks nora for nothing')
+    assert.equal(opened, 2)
+})
+
+test('a page that already carries the door never gets a second copy', async () => {
+    const { win, appended, calls } = fakeWindow({ message: { css: CSS, js: JS } })
+    let opened = 0
+    win.nora = { shell_bar: { open: async () => { opened++; return true } } }
+    assert.equal(await openNoraSearchBar(win), true)
+    assert.equal(opened, 1)
+    assert.deepEqual(calls, [], 'no request: a second copy of the door would reset what the page registered')
+    assert.equal(appended.length, 0)
+})
+
+test('no bar from nora, a door that cannot open, a door that fails: false, and the field does what it did', async () => {
+    const refused = fakeWindow({ exc_type: 'PermissionError' }, { status: 403 })
+    assert.equal(await settle(openNoraSearchBar(refused.win), refused.appended), false, 'a portal account')
+
+    const mute = fakeWindow({ message: { css: CSS, js: JS } })
+    withDoor(mute.win, mute.appended, {})
+    assert.equal(await settle(openNoraSearchBar(mute.win), mute.appended), false, 'a door with no open()')
+
+    const closed = fakeWindow({ message: { css: CSS, js: JS } })
+    withDoor(closed.win, closed.appended, { open: async () => false })
+    assert.equal(await settle(openNoraSearchBar(closed.win), closed.appended), false, 'a bar that says it did not open')
+
+    const broken = fakeWindow({ message: { css: CSS, js: JS } })
+    withDoor(broken.win, broken.appended, { open: async () => { throw new Error('boom') } })
+    assert.equal(await settle(openNoraSearchBar(broken.win), broken.appended), false, 'a bar that throws')
+})
+
+test('the field, ⌘G and the phone\'s search button go to the bar first, and never on the desk or for a visitor', () => {
+    const source = readFileSync(new URL('../src/NeoCockpit.tsx', import.meta.url), 'utf8')
+    assert.match(source, /const barOpens = env !== 'desk' && !deskless/, 'the desk binds its own bar; a visitor and a portal account have none')
+    assert.match(source, /else openSearchBar\(\(\) => searchRef\.current\?\.focus\(\)\)/, '⌘G')
+    assert.match(source, /openSearchBar\(\(\) => input\.focus\(\)\)/, 'the field')
+    assert.match(source, /openSearchBar\(\(\) => setMobileOpen\(true\)\)/, 'the phone\'s button')
+    // an app that wires `onSearch` keeps its field (the shop dashboard hands the bar its own group first)
+    assert.match(source, /if \(input && !onSearch && barOpens\)/)
+    const mount = readFileSync(new URL('../src/mount.tsx', import.meta.url), 'utf8')
+    assert.match(mount, /openNoraSearchBar as openSearchBar/, 'Drive and LMS open the bar through the bundle')
 })

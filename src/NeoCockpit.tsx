@@ -42,7 +42,7 @@ import { rowShown, badgeText, giveFocusBack } from './approvalRow'
 import { isRefusal, refusedPolls } from './refusedPolls'
 //// Neoffice — Escape closes the dropdown menus (src/menuKeys.ts, maintenance#1622)
 import { closesOnEscape } from './menuKeys'
-import { openNoraQuickChat } from './noraLoader'
+import { loadQuickChat, openNoraQuickChat, openNoraSearchBar } from './noraLoader'
 // //// Neoffice — NORA's orb in her button, in every app that mounts the cockpit (src/noraOrb.ts) ////
 import { NoraOrbIcon } from './noraOrb'
 //// Neoffice — Neoffice's icon and name in the tab of every surface (neofficeTab.ts).
@@ -2034,6 +2034,19 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
 
     // ── search (⌘G focuses it; Enter routes to global search)
     const searchRef = useRef<HTMLInputElement>(null)
+    //// Neoffice — the search field of an app is the desk's own answering bar (nora.shell_bar), loaded from nora on first use
+    //// (20.12.2026, « une seule barre »). Upstream: the field only focused, or opened the app's own palette. An app that wires
+    //// `onSearch` keeps its field (Commera hands the bar its own group first; Drive and LMS open the bar through the exported
+    //// `openSearchBar`, and fall back on their palette); one that wires nothing gets the bar here. Never the desk (its host binds
+    //// its bar), never a visitor or a portal account (nora gives them no bar): they keep what the field did. When the bar does not
+    //// open (a refused or failed load), the caller's fallback runs: the field is never left dead.
+    const barOpens = env !== 'desk' && !deskless
+    const [searchLoading, setSearchLoading] = useState(false)
+    const openSearchBar = useCallback((fallback: () => void) => {
+        if (!barOpens) return fallback()
+        setSearchLoading(true)
+        openNoraSearchBar().then((opened) => { if (!opened) fallback() }, fallback).finally(() => setSearchLoading(false))
+    }, [barOpens])
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
             if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'g') {
@@ -2042,12 +2055,12 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
                 // one is wired (spa); in the desk the host binds its awesome bar, so
                 // just focus the field there. ////
                 if (onSearch) onSearch()
-                else searchRef.current?.focus()
+                else openSearchBar(() => searchRef.current?.focus())
             }
         }
         document.addEventListener('keydown', onKey)
         return () => document.removeEventListener('keydown', onKey)
-    }, [onSearch])
+    }, [onSearch, openSearchBar])
     const submitSearch = (q: string) => { if (q.trim()) navigate('/app/search?q=' + encodeURIComponent(q.trim())) }
 
     //// Neoffice — the search box a page lends (pageNav.ts `search`, NeoMail in the desk, Jérémy 21.10.2026). While its
@@ -2558,16 +2571,19 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
                 <div className="nc-search" {...(onSearch ? { onClick: () => onSearch() } : {})} {...(!exp ? tipProps(tr('Search…')) : {})}
                     //// Neoffice — hidden, not unmounted, while a page's box stands in its place (21.10.2026)
                     style={pageSearch ? { display: 'none' } : undefined}
+                    //// Neoffice — the bar's files are fetched when the pointer comes (first press then waits less), where nothing else loads them
+                    onMouseEnter={!onSearch && barOpens ? () => { void loadQuickChat() } : undefined}
                     onClick={(e) => {
                         if (env === 'desk') return // the desk opens its centered overlay on mousedown
                         const input = e.currentTarget.querySelector('input') as HTMLInputElement | null
+                        if (input && !onSearch && barOpens) return openSearchBar(() => input.focus()) // //// Neoffice — the answering bar first (20.12.2026)
                         if (input) input.focus()
                         else setPinned(true) // collapsed rail: expand so the field appears
                     }}>
                     <span className="si"><Search size={16} strokeWidth={1.7} /></span>
                     {exp && <input ref={forceExpanded ? undefined : searchRef} placeholder={tr('Search…')}
                         readOnly={!!onSearch}
-                        style={onSearch ? { cursor: 'pointer' } : undefined}
+                        style={searchLoading ? { cursor: 'progress' } : onSearch ? { cursor: 'pointer' } : undefined}
                         onClick={onSearch ? () => onSearch() : undefined}
                         onKeyDown={onSearch || env === 'desk' ? undefined : e => { if (e.key === 'Enter') submitSearch((e.target as HTMLInputElement).value) }} />}
                     {exp && <span className="kbd">{searchKbd || (isMac ? '⌘G' : 'Ctrl G')}</span>}
@@ -3272,7 +3288,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
                 screens (the placeholder hides). */}
             {/* //// Neoffice — a page's search: its words, and the drawer opens on its box (pageNav.ts, 21.10.2026) */}
             <button className="nc-mobilesearch" aria-label={pageSearch ? pagePlaceholder : tr('Search…')}
-                onClick={() => { if (pageSearch) focusPageSearch(); else if (onSearch) onSearch(); else setMobileOpen(true) }}>
+                onClick={() => { if (pageSearch) focusPageSearch(); else if (onSearch) onSearch(); else openSearchBar(() => setMobileOpen(true)) /* //// Neoffice — the answering bar first, the drawer when it does not open (20.12.2026) */ }}>
                 <Search size={16} strokeWidth={1.7} />
                 {/* //// Neoffice — the page's placeholder, as it lends it (21.10.2026) */}
                 <span className="ph">{pageSearch ? pagePlaceholder : tr('Search…')}</span>

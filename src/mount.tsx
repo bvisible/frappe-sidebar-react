@@ -60,3 +60,6 @@ export { default as NeoCockpit } from './NeoCockpit'
 //// Neoffice — a desk page lends the cockpit its navigation (src/pageNav.ts, Neodesk plan W1), and reads in
 //// `pageNavFeatures` whether this bundle draws a lent row of icons and search box (21.10.2026)
 export { setPageNav, pageNavFeatures } from './pageNav'
+//// Neoffice — the answering bar behind the shell's search field, for an app that wires its own `onSearch` (Drive, LMS) and wants
+//// the bar first: `window.NeoCockpit.openSearchBar()` resolves true when it is open, false when the app should do its own (20.12.2026).
+export { openNoraSearchBar as openSearchBar } from './noraLoader'

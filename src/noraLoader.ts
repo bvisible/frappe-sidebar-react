@@ -173,3 +173,22 @@ export function openNoraQuickChat(w: Win = window): void {
         else if (w.nora?.quick_chat?.show) w.nora.quick_chat.show()
     })
 }
+
+/**
+ * //// Neoffice — the shell's search field opens the desk's own answering bar (nora.shell_bar, nora's door to it), 20.12.2026.
+ * The files are the ones the chat loads (nora names them: the door is one of them); the bar itself is fetched by the door on
+ * its first opening. Resolves true when the bar is open. Resolves false, and shows nothing, when nora gives this person no bar
+ * (a portal account, a refused or failed load): the field then does what it did before. A page that already carries the door
+ * (the shop dashboard loads it for its own group) is never loaded a second time: a second copy would reset what it registered.
+ */
+export async function openNoraSearchBar(w: Win = window): Promise<boolean> {
+    if (!w.nora?.shell_bar && !(await loadQuickChat(w))) return false
+    const bar = w.nora?.shell_bar
+    if (typeof bar?.open !== 'function') return false
+    try {
+        return Boolean(await bar.open())
+    } catch (e) {
+        console.warn('[neocockpit] NORA search bar did not open', e)
+        return false
+    }
+}
