@@ -1354,7 +1354,9 @@ function tabStripSvg(svg) {
 function fetchSvg(url) {
   return fetch(url, { credentials: "same-origin" }).then((r) => r.ok ? r.text() : null);
 }
+var keepers = /* @__PURE__ */ new WeakMap();
 function keepNeofficeTab(doc, icon, readSvg = fetchSvg) {
+  keepers.get(doc)?.();
   let current2 = icon;
   let stopped = false;
   applyNeofficeTab(doc, current2);
@@ -1376,10 +1378,13 @@ function keepNeofficeTab(doc, icon, readSvg = fetchSvg) {
     }).catch(() => {
     });
   }
-  return () => {
+  const stop = () => {
     stopped = true;
     observer?.disconnect();
+    if (keepers.get(doc) === stop) keepers.delete(doc);
   };
+  keepers.set(doc, stop);
+  return stop;
 }
 function themeIconFor(boot, appName) {
   if (!boot || !appName) return null;
