@@ -250,7 +250,18 @@ const NOTHING: ApprovalsWatch = { stop: () => {}, reread: () => {} }
  *  restored): when it fails the row keeps the queue it showed, unless the server refused it (`refused`: the ledger's word, 401 or
  *  403 - rights lost, session over), which still hides the row. */
 export function watchApprovals(o: WatchOptions): ApprovalsWatch {
-    if (!approvalsOn(o.boot)) return NOTHING
+    return approvalsOn(o.boot) ? watchRow<ApprovalQueue>({ ...o, event: APPROVALS_EVENT, onRead: o.onQueue }) : NOTHING
+}
+
+/** A row of the menu that shows what the server says (`read`), as described above: the approvals, and the tasks (taskRow.ts). */
+export interface RowOptions<T> extends Omit<WatchOptions, 'boot' | 'read' | 'onQueue'> {
+    /** The event that says it changed, heard on `target`. */
+    event: string
+    read: () => Promise<T | null>
+    onRead: (said: T | null) => void
+}
+
+export function watchRow<T>(o: RowOptions<T>): ApprovalsWatch {
     const clock = o.now ?? Date.now
     let alive = true
     let reading = false
@@ -262,20 +273,20 @@ export function watchApprovals(o: WatchOptions): ApprovalsWatch {
         if (!alive) return
         if (reading) { if (!byPage) again = true; return }
         reading = true
-        let asked: Promise<ApprovalQueue | null>
+        let asked: Promise<T | null>
         try { asked = Promise.resolve(o.read()) } catch { asked = Promise.resolve(null) }
-        asked.catch(() => null).then(queue => {
+        asked.catch(() => null).then(said => {
             reading = false
             lastAnswerAt = clock()
             if (!alive) return
-            if (queue !== null || !byPage || refusedNow()) o.onQueue(queue)
+            if (said !== null || !byPage || refusedNow()) o.onRead(said)
             if (again) { again = false; load(false) }
         })
     }
     const changed = () => load(false)
     const reread = () => { if (alive && shouldReread({ reading, lastAnswerAt }, clock())) load(true) }
     const shown = () => { if (o.page && o.page.visibilityState === 'visible') reread() }
-    o.target.addEventListener(APPROVALS_EVENT, changed)
+    o.target.addEventListener(o.event, changed)
     o.target.addEventListener(FOCUS_EVENT, reread)
     o.page?.addEventListener(VISIBILITY_EVENT, shown)
     load(false)
@@ -283,7 +294,7 @@ export function watchApprovals(o: WatchOptions): ApprovalsWatch {
         stop: () => {
             if (!alive) return
             alive = false
-            o.target.removeEventListener(APPROVALS_EVENT, changed)
+            o.target.removeEventListener(o.event, changed)
             o.target.removeEventListener(FOCUS_EVENT, reread)
             o.page?.removeEventListener(VISIBILITY_EVENT, shown)
         },

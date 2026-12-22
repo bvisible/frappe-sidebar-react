@@ -36,7 +36,7 @@ import { cn } from './utils'
 import { NeoLogo } from './NeoLogo'
 import { NotificationsPanel, SynkPanel, HelpPanel, MailMenu, MailPanel, FavoritesPanel, EventsPanel, useDayEvents, useDayReminders, fetchFavorites, apiPost, useUnreadNotifications, useUnreadSynk, type CockpitFavorite } from './SpaPanels'
 //// Neoffice — the menu's row « To validate » (neoffice-maintenance#4082, src/approvalRow.ts): what waits for the reader's yes
-import { ApprovalsPanel, useApprovals } from './SpaPanels'
+import { ApprovalsPanel, useApprovals, useTasks } from './SpaPanels'
 import { rowShown, badgeText, giveFocusBack } from './approvalRow'
 //// Neoffice — the ledger of refused polls (src/refusedPolls.ts, maintenance#1424)
 import { isRefusal, refusedPolls } from './refusedPolls'
@@ -500,6 +500,8 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
     //// theme says an approval changed (approvalRow.ts). The row above the favourites shows it only while something waits.
     //// Neoffice — and read again when the page is shown again, when the window gets the focus and when the panel is opened (SpaPanels.tsx `useApprovals`)
     const { queue: approvals, reread: rereadApprovals } = useApprovals()
+    //// Neoffice — the row « Tasks » (taskRow.ts): the way to the drawer of the tasks between colleagues, with what calls now
+    const tasks = useTasks()
     // SPA companion panels (notifications / synk / help): the desk provides
     // these through its own modules (onBell/onSynk/onHelp); SPA surfaces get
     // the embedded light panels so the rail behaves the same everywhere
@@ -2622,6 +2624,20 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
                         <span className="fi"><ThemeIcon name="check-circle" size={18} fallback={<FileCheck size={16} strokeWidth={1.7} />} /></span>
                         {exp && <span className="fl">{tr('To validate')}</span>}
                         <span className="fc">{badgeText(approvals ? approvals.count : 0)}</span>
+                    </button>
+                )}
+
+                {/* //// Neoffice — « Tasks » (taskRow.ts), the same row: the drawer of the tasks between colleagues comes beside the page.
+                    Always there for an account that has tasks, its number only when something calls today. */}
+                {tasks.on && (
+                    <button className="nc-fav-trigger nc-tasks-trigger"
+                        {...(!exp ? tipProps(tr('Tasks')) : {})}
+                        title={exp ? `${tr('Tasks')} ${isMac ? '⌥K' : 'Alt+K'}` : undefined}
+                        aria-label={tasks.now ? `${tr('Tasks')} (${tasks.now})` : tr('Tasks')}
+                        onClick={() => { tasks.press(); if (forceExpanded) setMobileOpen(false) }}>
+                        <span className="fi"><ThemeIcon name="checklist" size={18} fallback={<ListChecks size={16} strokeWidth={1.7} />} /></span>
+                        {exp && <span className="fl">{tr('Tasks')}</span>}
+                        {tasks.now > 0 && <span className="fc">{badgeText(tasks.now)}</span>}
                     </button>
                 )}
 

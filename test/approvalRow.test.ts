@@ -309,7 +309,7 @@ test('the hook asks through the guarded reader, with the theme\'s event, and sta
     assert.ok(hook.length > 50, 'the hook was found')
     assert.ok(!has(hook, /setInterval|setTimeout|MutationObserver|requestAnimationFrame/), 'rule I11: no timer, no observer over the desk')
     assert.ok(!has(pure, /setInterval|MutationObserver|requestAnimationFrame/), 'nor in the rule')
-    assert.ok(has(pure, /target\.addEventListener\(APPROVALS_EVENT/), 'it follows the theme\'s event')
+    assert.ok(has(pure, /watchRow<ApprovalQueue>\(\{ \.\.\.o, event: APPROVALS_EVENT/), 'it follows the theme\'s event')
 })
 
 test('the panel writes every word as text and every address through the cockpit\'s own way of going', () => {

@@ -595,6 +595,7 @@
      favourites' row, 35 px (34 in the panel menu, `.nc-railpanel .nc-fav-trigger`); `min-height` beats that `height`. On a
      desktop with a mouse the row stays what the favourites' row is; the phone drawer has its own rule just below. */
   .nc-approvals-trigger { min-height: 44px; }
+  .nc-tasks-trigger { min-height: 44px; } /* //// Neoffice — « Tasks » (taskRow.ts), the row under it */
 }
 html.neo-touch .nc-tablist .nc-subitem { min-height: 44px; }
 html.neo-touch .nc-caret-btn { width: 44px; min-height: 44px; }
@@ -604,6 +605,7 @@ html.neo-touch .nc-approvals-trigger { min-height: 44px; }
    take 44 px from their base rule, not from a touch rule): a 35 px row among 44 px rows is wrong on a narrow desktop window with
    a mouse too. The desktop menu keeps the touch rules above. */
 .nc-drawer .nc-approvals-trigger { min-height: 44px; }
+html.neo-touch .nc-tasks-trigger, .nc-drawer .nc-tasks-trigger { min-height: 44px; } /* //// Neoffice — « Tasks » (taskRow.ts) */
 
 /* ---- footer: user ---- */
 .nc-foot { margin-top: auto; padding-top: 8px; }
@@ -1063,6 +1065,15 @@ html.neo-touch .nc-approvals-trigger { min-height: 44px; }
 .nc-approvals-trigger .fc { background: #c2723f; color: #fff; font-variant-numeric: tabular-nums; }
 .nc-side.collapsed .nc-approvals-trigger { position: relative; }
 .nc-side.collapsed .nc-approvals-trigger .fc {
+  position: absolute; top: calc(50% - 15px); right: 0; min-width: 15px; height: 15px; padding: 0 4px;
+  font-size: 9.5px; line-height: 15px; box-shadow: 0 0 0 2px var(--nc-page);
+}
+/* //// Neoffice — « Tasks » (taskRow.ts), under it: the same row, icon, number and heights. */
+.nc-tasks-trigger { position: relative; }
+.nc-tasks-trigger .fi { color: inherit; width: 16px; height: 16px; }
+.nc-tasks-trigger .fi img { display: block; width: 18px; height: 18px; margin: -1px; object-fit: contain; }
+.nc-tasks-trigger .fc { background: #c2723f; color: #fff; font-variant-numeric: tabular-nums; }
+.nc-side.collapsed .nc-tasks-trigger .fc {
   position: absolute; top: calc(50% - 15px); right: 0; min-width: 15px; height: 15px; padding: 0 4px;
   font-size: 9.5px; line-height: 15px; box-shadow: 0 0 0 2px var(--nc-page);
 }
