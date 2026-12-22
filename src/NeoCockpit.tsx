@@ -1530,8 +1530,10 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
     }
     //// Neoffice — what the two modes are, and why one would choose either (the switch's « ? », maintenance#1115).
     const modeHelp = tr('Simple shows the essentials of every day, without distraction: a few spaces in everyday words, short lists and forms. Advanced shows all of Neoffice, for the settings and the rare cases. Your choice is kept on your account.')
-    const simpleSpaceActive = (sp: SimpleSpace) =>
-        !mySpaceActive && (tabSpaceApp ? tabSpaceApp === sp.app : route.split(/[?#]/)[0] === sp.route)
+    //// Neoffice — an app that is an entry of the menu lights its own row on all its pages (surfaceEntry, 22.12).
+    const simpleSpaceActive = (sp: SimpleSpace) => surfaceEntry
+        ? sp.app === surfaceEntry
+        : !mySpaceActive && (tabSpaceApp ? tabSpaceApp === sp.app : route.split(/[?#]/)[0] === sp.route)
     //// Neoffice — the space on screen is being seen: its glow goes out (Jérémy, 20.11: seen, not handled), after one
     //// breath when it lit up while the reader is in it. A change of page breathes once what is lit elsewhere, at most
     //// every five minutes (spaceSignals.ts). Simple mode's space, else the group the route lights up.

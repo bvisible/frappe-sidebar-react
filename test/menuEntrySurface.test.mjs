@@ -69,6 +69,13 @@ const FIXTURE = (cockpit) => `
             { app_name: 'commera', app_title: 'Shop', app_route: '/commera', workspaces: [] },
         ] } }
     window.fetch = async () => new Response('{"message":[]}', { headers: { 'Content-Type': 'application/json' } })
+    if (window.SIMPLE) {
+        window.frappe.boot.neo_mode = 'Simple'
+        window.frappe.boot.neo_simple_spaces = [
+            { space: 'commera', app: 'commera', kind: 'application', label: 'Shop', route: '/commera' },
+            { space: 'Website', app: 'Website', label: 'Website', route: '/app/website' },
+        ]
+    }
     if (window.TABS) {
         const items = [
             { key: 'orders', label: 'Orders', href: '/commera/orders', active: false },
@@ -108,9 +115,9 @@ async function fixture() {
     return built
 }
 
-const PAGE = ({ mode, tabs, folded }) => `<!doctype html><meta charset="utf-8">
+const PAGE = ({ mode, tabs, folded, simple }) => `<!doctype html><meta charset="utf-8">
     <style>html, body { height: 100%; margin: 0 } body { display: flex } #root { display: contents }</style>
-    <script>window.MODE = ${JSON.stringify(mode)}; window.TABS = ${Boolean(tabs)}; window.FOLDED = ${Boolean(folded)}</script>
+    <script>window.MODE = ${JSON.stringify(mode)}; window.TABS = ${Boolean(tabs)}; window.FOLDED = ${Boolean(folded)}; window.SIMPLE = ${Boolean(simple)}</script>
     <div id="root"></div><script src="/fixture.js"></script>`
 
 /** The state of the menu: its rows (name, lit, address), the rows of a list unfolded under one, and the carets. */
@@ -126,7 +133,7 @@ const STATE = `(() => {
     }
 })()`
 
-async function session({ mode, tabs = false, folded = false }, run) {
+async function session({ mode, tabs = false, folded = false, simple = false }, run) {
     assert.ok(chromium && existsSync(chromium), 'Chromium is required: set CHROME_BIN to an installed executable')
     const script = await fixture()
     const profile = await mkdtemp(path.join(tmpdir(), 'neoffice-entry-surface-profile-'))
@@ -142,7 +149,7 @@ async function session({ mode, tabs = false, folded = false }, run) {
                 const { requestId, request } = message.params
                 const url = new URL(request.url)
                 const body = url.origin === ORIGIN && url.pathname === '/fixture.js' ? script
-                    : url.origin === ORIGIN && url.pathname.startsWith('/commera') ? Buffer.from(PAGE({ mode, tabs, folded })) : null
+                    : url.origin === ORIGIN && url.pathname.startsWith('/commera') ? Buffer.from(PAGE({ mode, tabs, folded, simple })) : null
                 if (body) {
                     send('Fetch.fulfillRequest', { requestId, responseCode: 200, body: body.toString('base64'), responseHeaders: [
                         { name: 'Content-Type', value: url.pathname.endsWith('.js') ? 'text/javascript' : 'text/html; charset=utf-8' }] },
@@ -218,6 +225,18 @@ test('the entry unfolds the tabs the app gives, and a tab is opened by the app',
         assert.deepEqual(menu.tabs, [{ label: 'Orders', on: false }, { label: 'Products', on: true }])
         await click(`${SIDE} .nc-tablist .nc-subitem`)
         assert.deepEqual((await state()).went, [['commera', 'orders']])
+    })
+})
+
+test('in Simple mode the entry is lit on all the app’s pages and unfolds its tabs', async () => {
+    await session({ mode: 'surface', tabs: true, simple: true }, async ({ state, click }) => {
+        let menu = await state()
+        assert.equal(rowsNamed(menu, 'Shop').length, 1)
+        assert.deepEqual(menu.rows.filter((row) => row.lit).map((row) => row.label), ['Shop'])
+        assert.equal(menu.carets, 1)
+        await click(`${SIDE} .nc-caret-btn`)
+        menu = await state()
+        assert.deepEqual(menu.tabs.map((tab) => tab.label), ['Orders', 'Products'])
     })
 })
 
