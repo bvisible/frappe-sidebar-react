@@ -8,6 +8,7 @@ import { appIconOf, applyNeofficeTab, keepNeofficeTab, stripFrappeBrand, tabStri
 // that the test triggers by hand, the way the browser does after the app rewrites its icon.
 class FakeLink {
     attrs: Record<string, string> = {}
+    writes = 0
     constructor(attrs: Record<string, string> = {}) {
         this.attrs = { ...attrs }
     }
@@ -15,6 +16,7 @@ class FakeLink {
         return name in this.attrs ? this.attrs[name] : null
     }
     setAttribute(name: string, value: string) {
+        this.writes++
         this.attrs[name] = value
     }
     hasAttribute(name: string) {
@@ -34,12 +36,15 @@ function fakeDocument(links: FakeLink[], title: string) {
         querySelectorAll: () => links.filter(l => (l.getAttribute('rel') || '').split(/\s+/).includes('icon')),
         defaultView: {
             MutationObserver: class {
+                callback: () => void
                 constructor(callback: () => void) {
+                    this.callback = callback
                     observers.push(callback)
                 }
                 observe() {}
                 disconnect() {
-                    observers.length = 0
+                    const at = observers.indexOf(this.callback)
+                    if (at >= 0) observers.splice(at, 1)
                 }
             },
         },
@@ -175,6 +180,33 @@ test('a tab left before the file is read is not touched again', async () => {
     stop()
     await settle()
     assert.equal(links[0].getAttribute('href'), HELPDESK)
+})
+
+test('two cockpits alive in one page do not fight over the tab: the last one mounted has it', async () => {
+    const { doc, links, fire, observers } = fakeDocument([new FakeLink({ rel: 'icon', href: '/a.png' })], 'X')
+    // the first one, left alive by an app that only took its host out of the page, holds the tab-strip version
+    const stopFirst = keepNeofficeTab(doc, HELPDESK, () => Promise.resolve(SVG))
+    await settle()
+    // the second one starts on the plain icon, its file not read yet
+    let answer = (_svg: string) => {}
+    const stopSecond = keepNeofficeTab(doc, HELPDESK, () => new Promise(resolve => (answer = resolve)))
+    // each write wakes the observers again: a round that writes is a page that never rests
+    fire()
+    const writes = links[0].writes
+    fire()
+    fire()
+    assert.equal(links[0].writes, writes, 'the page rests once the icon is in place')
+    assert.equal(observers.length, 1)
+    // the first one's late stop takes nothing from the second
+    stopFirst()
+    answer(SVG)
+    await settle()
+    assert.equal(links[0].getAttribute('href'), tabStripSvg(SVG))
+    links[0].setAttribute('href', '/a.png')
+    fire()
+    assert.equal(links[0].getAttribute('href'), tabStripSvg(SVG))
+    stopSecond()
+    assert.equal(observers.length, 0)
 })
 
 test('a data URL of an SVG is typed as an SVG, whatever the link said before', () => {

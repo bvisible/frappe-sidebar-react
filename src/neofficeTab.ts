@@ -59,13 +59,20 @@ function fetchSvg(url: string): Promise<string | null> {
     return fetch(url, { credentials: 'same-origin' }).then(r => (r.ok ? r.text() : null))
 }
 
+// One tab, one keeper: the last cockpit mounted has it. A Vue app that draws its phone layout takes the cockpit's host out
+// of the page without stopping the cockpit; back on a wide window a second one starts, on the plain icon while the first
+// holds its tab-strip version. Each observer then undid the other's writing, in microtasks, and the page never answered
+// again (22.12: Commera, the Helpdesk and the LMS, a window narrowed then widened, a phone turned).
+const keepers = new WeakMap<Document, () => void>()
+
 /** Apply now, then again each time the app rewrites its icon or title. An SVG icon is swapped, as soon as it is
- *  read, for its tab-strip version. Returns the function that stops it. */
+ *  read, for its tab-strip version. Stops the keeper this document already had. Returns the function that stops it. */
 export function keepNeofficeTab(
     doc: Document,
     icon: string | null | undefined,
     readSvg: (url: string) => Promise<string | null> = fetchSvg,
 ): () => void {
+    keepers.get(doc)?.()
     let current = icon
     let stopped = false
     applyNeofficeTab(doc, current)
@@ -89,10 +96,13 @@ export function keepNeofficeTab(
             // the plain icon stays: a tab that cannot read the file keeps the right drawing, only less contrasted
             .catch(() => {})
     }
-    return () => {
+    const stop = () => {
         stopped = true
         observer?.disconnect()
+        if (keepers.get(doc) === stop) keepers.delete(doc)
     }
+    keepers.set(doc, stop)
+    return stop
 }
 
 type ThemeBoot = {

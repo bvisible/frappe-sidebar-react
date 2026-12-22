@@ -7,7 +7,8 @@
 import { createRoot, type Root } from 'react-dom/client'
 import NeoCockpit, { type NeoCockpitProps } from './NeoCockpit'
 
-const roots = new WeakMap<Element, Root>()
+//// Neoffice — a Map, not a WeakMap: `unmountLeftHosts` goes through the hosts (22.12).
+const roots = new Map<Element, { root: Root; shown: boolean }>()
 
 //// Neoffice — the frame of an app of its own (05.10, « la même gueule » everywhere). Its bridge
 //// (NeoCockpitBridge.vue) tags the host's parent .nc-frame-host, expecting the row that holds the
@@ -36,22 +37,34 @@ function unframeRow(el: Element): void {
     side.parentElement?.classList.remove('nc-frame-host')
 }
 
-export function mount(el: Element, props: NeoCockpitProps = {}): Root {
-    let root = roots.get(el)
-    if (!root) {
-        root = createRoot(el)
-        roots.set(el, root)
+//// Neoffice — a cockpit whose host left the page is stopped when another one starts (22.12). The bridges of the Vue apps
+//// call `unmount` from `onUnmounted`, where Vue has already cleared the ref to the host: nothing was unmounted, and each
+//// passage from the phone layout back to the wide one left one more cockpit running (its observers, its polls, its keys).
+//// `shown`: a host mounted before it is put in the page is not one that left it.
+function unmountLeftHosts(el: Element): void {
+    for (const [host, entry] of [...roots]) {
+        if (host.isConnected) entry.shown = true
+        else if (entry.shown && host !== el) unmount(host)
     }
-    root.render(<NeoCockpit {...props} />)
+}
+
+export function mount(el: Element, props: NeoCockpitProps = {}): Root {
+    let entry = roots.get(el)
+    if (!entry) {
+        entry = { root: createRoot(el), shown: false }
+        roots.set(el, entry)
+    }
+    unmountLeftHosts(el)
+    entry.root.render(<NeoCockpit {...props} />)
     if (props.env === 'spa') frameRow(el) //// Neoffice — the whole row is the frame (05.10)
-    return root
+    return entry.root
 }
 
 export function unmount(el: Element): void {
     unframeRow(el) //// Neoffice — the row stops being the frame with the cockpit (05.10)
-    const root = roots.get(el)
-    if (root) {
-        root.unmount()
+    const entry = roots.get(el)
+    if (entry) {
+        entry.root.unmount()
         roots.delete(el)
     }
 }
