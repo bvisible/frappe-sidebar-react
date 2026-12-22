@@ -61,6 +61,7 @@ const FIXTURE = (cockpit) => `
     const pages = [{ name: 'Website', title: 'Website', public: 1, parent_page: '' }]
     window.frappe = { boot: { lang: 'en', neo_mode: 'Advanced', neocockpit_two_levels: 1, neo_tabs_auto: 1,
         neo_tabbed_apps: ['Website', 'commera'], neo_business_apps: ['commera'],
+        surface_apps: [{ name: 'drive', title: 'Drive', route: '/drive' }],
         user: { name: 'ada@example.org', email: 'ada@example.org', defaults: {} },
         sidebar_pages: { pages },
         app_data: [
@@ -214,6 +215,23 @@ test('the entry stays lit with the menu folded', async () => {
         const lit = await evaluate(`[...document.querySelectorAll('${SIDE} .nc-navitem.active')].length`)
         assert.equal(lit, 1)
     })
+})
+
+test('the app is named once: no tile of its own at the foot of the menu, no card at its head when it is folded', async () => {
+    const FOOT = `[...document.querySelectorAll('${SIDE} .nc-appdock *')].map((el) => el.title || el.getAttribute('aria-label') || '').filter(Boolean)`
+    await session({ mode: 'surface' }, async ({ evaluate }) => {
+        const foot = await evaluate(FOOT)
+        assert.ok(foot.includes('Drive'), 'the applications are at the foot of the menu: ' + foot)
+        assert.ok(!foot.includes('Shop'), 'and the shop is not one of them: ' + foot)
+    })
+    await session({ mode: 'surface', folded: true }, async ({ evaluate }) => {
+        assert.equal(await evaluate(`Boolean(document.querySelector('${SIDE} .nc-switch'))`), true)
+        assert.equal(await evaluate(`Boolean(document.querySelector('${SIDE} .nc-switch.nc-module'))`), false, 'no card « Active module »')
+    })
+    // An application with a menu of its own keeps both.
+    await session({ mode: 'own-menu' }, async ({ evaluate }) => assert.ok((await evaluate(FOOT)).includes('Shop')))
+    await session({ mode: 'own-menu', folded: true }, async ({ evaluate }) =>
+        assert.equal(await evaluate(`Boolean(document.querySelector('${SIDE} .nc-switch.nc-module'))`), true))
 })
 
 test('the entry unfolds the tabs the app gives, and a tab is opened by the app', async () => {

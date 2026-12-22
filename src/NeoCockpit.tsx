@@ -1154,9 +1154,11 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
     //// Neoffice — the module card of a desk page that lends its navigation (pageNav.ts) and of a standalone
     //// application whose own navigation is drawn (Drive, LMS…): its app's logo, from the theme's tiles
     //// (boot.surface_apps) where it has one, and its title, « Active module » under it (Neodesk plan W1; Drive, 14.10).
+    //// An app that is an entry of the menu (surfaceEntry) has none: its entry is lit, and a card named it a second time, at the
+    //// foot of the menu and at its head once folded (22.12).
     const lentCard = moduleCardOf({
         lent,
-        surfaceApp,
+        surfaceApp: surfaceEntry ? undefined : surfaceApp,
         currentApp,
         tabApp,
         tiles: (boot as { surface_apps?: { name: string; title?: string; logo?: string }[] } | undefined)?.surface_apps || [],
