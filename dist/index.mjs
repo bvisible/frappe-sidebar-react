@@ -2536,7 +2536,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
   const moduleApp = moduleMode ? apps.find((a) => a.app_name === spaceNav.app) : void 0;
   const lentCard = moduleCardOf({
     lent,
-    surfaceApp,
+    surfaceApp: surfaceEntry ? void 0 : surfaceApp,
     currentApp,
     tabApp,
     tiles: boot?.surface_apps || [],
