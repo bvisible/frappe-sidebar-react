@@ -245,7 +245,10 @@ export interface NeoCockpitProps {
     defaultApp?: string
     /** Standalone-app surfaces (Drive, LMS, Helpdesk, CRM): inject this app
      *  into the module switcher and pin it on entry. While it is the current
-     *  module the nav shows `contextNav` instead of desk workspaces. */
+     *  module the nav shows `contextNav` instead of desk workspaces.
+     *  //// Neoffice — a surface that hands NO contextNav is an entry of the menu itself (the shop, Jérémy 22.12.2026):
+     *  Neoffice's spaces are drawn and its entry is lit on all its pages; its tabs unfold under it when the app gives
+     *  them (`window.neoffice_tabs`, src/menuTabs.ts). */
     surfaceApp?: { name: string; title: string; logo?: string }
     /** The app whose brand icon goes in the browser tab, for an app the cockpit runs in that is not a surface
      *  (Raven, Mint pass 'raven', 'mint'): the name of its icon in the theme's neoffice_app_icons. A surface app's
@@ -626,6 +629,8 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
     const pageDock = dockOf(lent)
     const pageSearch = searchOf(lent)
     const surfaceNavActive = () => Boolean(lent) || Boolean(surfaceApp && currentApp === surfaceApp.name && contextNav)
+    //// Neoffice — the app that is an entry of the menu (a surface with no menu of its own): the entry lit on all its pages.
+    const surfaceEntry = env !== 'desk' && surfaceApp && !contextNav ? surfaceApp.name : ''
     const expanded = pinned
 
     //// Neoffice — in every app the cockpit runs in (Helpdesk, CRM, LMS, Wiki, Suite, Raven, Mint…), keep the browser tab
@@ -1004,7 +1009,9 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
     const unfolds = (appName: string) => !(twoLevels && tabbedApps.has(appName))
     //// Neoffice — the tabs of a space in the menu (src/menuTabs.ts, Jérémy 24.11): the reader's choice, what the page on screen
     //// says, the lists read for the other entries, and the one list that is open.
-    const tabsApi = env === 'desk' && typeof window !== 'undefined' ? menuTabsApi(window) : null
+    //// Neoffice — the desk's theme hands the lists, and so does an app that is an entry of the menu (surfaceEntry).
+    const tabsHost = env === 'desk' || Boolean(surfaceEntry && typeof window !== 'undefined' && menuTabsApi(window))
+    const tabsApi = tabsHost && typeof window !== 'undefined' ? menuTabsApi(window) : null
     const [tabsPlace, setTabsPlace] = useState<TabsPlace>(() => tabsApi?.now() ?? 'top')
     const [tabsHere, setTabsHere] = useState<MenuTabs | null>(() => tabsApi?.here() ?? null)
     const [tabLists, setTabLists] = useState<Record<string, MenuTabs>>({})
@@ -1020,7 +1027,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
         return () => mq.removeEventListener('change', apply)
     }, [env])
     useEffect(() => {
-        if (env !== 'desk' || typeof window === 'undefined') return
+        if (!tabsHost || typeof window === 'undefined') return
         const onChange = () => { const api = menuTabsApi(window); if (api) setTabsPlace(api.now()) }
         const onHere = () => { const api = menuTabsApi(window); if (api) setTabsHere(api.here()) }
         const onList = (e: Event) => {
@@ -1037,7 +1044,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
             window.removeEventListener('neo-tabs-here', onHere)
             window.removeEventListener('neo-tabs-list', onList)
         }
-    }, [env])
+    }, [tabsHost])
     //// the list of the open entry, read when the page on screen does not say it
     useEffect(() => {
         if (!tabsOpen || tabsPlace === 'top') return
@@ -1538,9 +1545,12 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
     //// 12.12 rule « jamais un menu qui défile », so « Mon espace » is pinned at the top of the column (cockpit.css, .nc-mine) and never goes out.
     //// The list stays closed until the reader opens it, and stays as they left it.
     const tabsListed = Boolean(tabsApi) && tabsPlace !== 'top' && !moduleMode
-    const entryOnScreen = (isSimple ? (simpleSpaces || []).find(simpleSpaceActive)?.app : activeGroupName) || ''
+    const entryOnScreen = surfaceEntry || (isSimple ? (simpleSpaces || []).find(simpleSpaceActive)?.app : activeGroupName) || ''
     //// the spaces of the account that have tabs and that the menu lists, whether or not a caret is drawn for them yet
+    //// Neoffice — an app that is an entry of the menu has the list of its own entry, and no other (the desk's lists are
+    //// the desk's).
     const tabbedCandidates = !tabsListed ? []
+        : surfaceEntry ? menuGroups.filter(g => g.app.app_name === surfaceEntry).map(g => g.app.app_name)
         : isSimple ? (simpleSpaces || []).filter(sp => (sp as { kind?: string }).kind !== 'application').map(sp => sp.app)
             : !twoLevels ? [] : menuGroups.filter(g => tabbedApps.has(g.app.app_name) && (!folds(g.app.app_name) || othersShown)).map(g => g.app.app_name)
     //// Neoffice — every list is read once, so that the carets know which spaces really have one (a space whose list is empty counts for none).
@@ -1588,9 +1598,9 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
     }, [tabsOpen, tabLists, tabsHere])
     const tabsDrawn = unfoldable({ place: tabsPlace, menuOpen: !narrow && expanded, phone, ownNav: surfaceNavActive(), entries: tabbedEntries }).join('\n')
     useEffect(() => {
-        const api = env === 'desk' ? menuTabsApi(window) : null
+        const api = tabsHost ? menuTabsApi(window) : null
         if (api) api.drawn(tabsDrawn ? tabsDrawn.split('\n') : [])
-    }, [env, tabsDrawn])
+    }, [tabsHost, tabsDrawn])
     //// the tab on screen stays in sight in a long list, as it does in the bar
     const litTab = tabsHere && tabsHere.entry === tabsOpen ? tabsHere.items.find(it => it.active)?.key || '' : ''
     useEffect(() => {
@@ -2770,9 +2780,9 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
                     {!isSimple && !customizing && !surfaceNavActive() && !moduleMode && allMode && exp && menuGroups.map(({ app, items }, gi) => {
                         // desk: the route lights the group up; the list opens on a click (opensAList)
                         const groupActive = env === 'spa'
-                            ? openGroup === app.app_name
+                            ? openGroup === app.app_name || app.app_name === surfaceEntry
                             : app.app_name === activeGroupName
-                        const listOpen = env === 'spa' ? groupActive : openGroup === app.app_name
+                        const listOpen = openGroup === app.app_name
                         return (
                             <Fragment key={app.app_name}>
                             {sepBefore(gi) && <div className="nc-nav-sep" role="separator" />}
@@ -2866,7 +2876,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
                         )}
                         {(!folds(app.app_name) || othersShown) && (
                         <button
-                            className={cn('nc-navitem', app.app_name === activeGroupName && 'active')}
+                            className={cn('nc-navitem', app.app_name === (surfaceEntry || activeGroupName) && 'active')}
                             aria-label={/* //// Neoffice — folded, what waits is the tip's second line and the button's label (20.11.2026) */
                                 wordsOf(app.app_name) ? titleOf(app.app_name, app.app_title) : undefined}
                             {...(items.length && unfolds(app.app_name) ? {} : tipProps(app.app_title, wordsOf(app.app_name)))}
