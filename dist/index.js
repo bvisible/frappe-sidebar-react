@@ -2010,6 +2010,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
   const pageDock = dockOf(lent);
   const pageSearch = searchOf(lent);
   const surfaceNavActive = () => Boolean(lent) || Boolean(surfaceApp && currentApp === surfaceApp.name && contextNav);
+  const surfaceEntry = env !== "desk" && surfaceApp && !contextNav ? surfaceApp.name : "";
   const expanded = pinned;
   const tabAppName = surfaceApp?.name || tabApp;
   (0, import_react3.useEffect)(() => {
@@ -2291,7 +2292,8 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
     [boot]
   );
   const unfolds = (appName) => !(twoLevels && tabbedApps.has(appName));
-  const tabsApi = env === "desk" && typeof window !== "undefined" ? menuTabsApi(window) : null;
+  const tabsHost = env === "desk" || Boolean(surfaceEntry && typeof window !== "undefined" && menuTabsApi(window));
+  const tabsApi = tabsHost && typeof window !== "undefined" ? menuTabsApi(window) : null;
   const [tabsPlace, setTabsPlace] = (0, import_react3.useState)(() => tabsApi?.now() ?? "top");
   const [tabsHere, setTabsHere] = (0, import_react3.useState)(() => tabsApi?.here() ?? null);
   const [tabLists, setTabLists] = (0, import_react3.useState)({});
@@ -2309,7 +2311,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
     return () => mq.removeEventListener("change", apply);
   }, [env]);
   (0, import_react3.useEffect)(() => {
-    if (env !== "desk" || typeof window === "undefined") return;
+    if (!tabsHost || typeof window === "undefined") return;
     const onChange = () => {
       const api2 = menuTabsApi(window);
       if (api2) setTabsPlace(api2.now());
@@ -2332,7 +2334,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
       window.removeEventListener("neo-tabs-here", onHere);
       window.removeEventListener("neo-tabs-list", onList);
     };
-  }, [env]);
+  }, [tabsHost]);
   (0, import_react3.useEffect)(() => {
     if (!tabsOpen || tabsPlace === "top") return;
     const api2 = menuTabsApi(window);
@@ -2737,11 +2739,11 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
     ] });
   };
   const modeHelp = tr("Simple shows the essentials of every day, without distraction: a few spaces in everyday words, short lists and forms. Advanced shows all of Neoffice, for the settings and the rare cases. Your choice is kept on your account.");
-  const simpleSpaceActive = (sp) => !mySpaceActive && (tabSpaceApp ? tabSpaceApp === sp.app : route.split(/[?#]/)[0] === sp.route);
+  const simpleSpaceActive = (sp) => surfaceEntry ? sp.app === surfaceEntry : !mySpaceActive && (tabSpaceApp ? tabSpaceApp === sp.app : route.split(/[?#]/)[0] === sp.route);
   const glowActive = !glowOn ? null : isSimple ? (simpleSpaces || []).find(simpleSpaceActive)?.app ?? null : activeGroupName || null;
   const tabsListed = Boolean(tabsApi) && tabsPlace !== "top" && !moduleMode;
-  const entryOnScreen = (isSimple ? (simpleSpaces || []).find(simpleSpaceActive)?.app : activeGroupName) || "";
-  const tabbedCandidates = !tabsListed ? [] : isSimple ? (simpleSpaces || []).filter((sp) => sp.kind !== "application").map((sp) => sp.app) : !twoLevels ? [] : menuGroups.filter((g) => tabbedApps.has(g.app.app_name) && (!folds(g.app.app_name) || othersShown)).map((g) => g.app.app_name);
+  const entryOnScreen = surfaceEntry || (isSimple ? (simpleSpaces || []).find(simpleSpaceActive)?.app : activeGroupName) || "";
+  const tabbedCandidates = !tabsListed ? [] : surfaceEntry ? menuGroups.filter((g) => g.app.app_name === surfaceEntry).map((g) => g.app.app_name) : isSimple ? (simpleSpaces || []).filter((sp) => sp.kind !== "application").map((sp) => sp.app) : !twoLevels ? [] : menuGroups.filter((g) => tabbedApps.has(g.app.app_name) && (!folds(g.app.app_name) || othersShown)).map((g) => g.app.app_name);
   const [noList, setNoList] = (0, import_react3.useState)({});
   const askedLists = (0, import_react3.useRef)(/* @__PURE__ */ new Set());
   const candidatesKey = tabbedCandidates.join("\n");
@@ -2783,9 +2785,9 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
   }, [tabsOpen, tabLists, tabsHere]);
   const tabsDrawn = unfoldable({ place: tabsPlace, menuOpen: !narrow && expanded, phone, ownNav: surfaceNavActive(), entries: tabbedEntries }).join("\n");
   (0, import_react3.useEffect)(() => {
-    const api2 = env === "desk" ? menuTabsApi(window) : null;
+    const api2 = tabsHost ? menuTabsApi(window) : null;
     if (api2) api2.drawn(tabsDrawn ? tabsDrawn.split("\n") : []);
-  }, [env, tabsDrawn]);
+  }, [tabsHost, tabsDrawn]);
   const litTab = tabsHere && tabsHere.entry === tabsOpen ? tabsHere.items.find((it) => it.active)?.key || "" : "";
   (0, import_react3.useEffect)(() => {
     if (!listsTabs || !litTab || typeof document === "undefined") return;
@@ -4026,8 +4028,8 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
               );
             }),
             !isSimple && !customizing && !surfaceNavActive() && !moduleMode && allMode && exp && menuGroups.map(({ app, items }, gi) => {
-              const groupActive = env === "spa" ? openGroup === app.app_name : app.app_name === activeGroupName;
-              const listOpen = env === "spa" ? groupActive : openGroup === app.app_name;
+              const groupActive = env === "spa" ? openGroup === app.app_name || app.app_name === surfaceEntry : app.app_name === activeGroupName;
+              const listOpen = openGroup === app.app_name;
               return /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(import_react3.Fragment, { children: [
                 sepBefore(gi) && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "nc-nav-sep", role: "separator" }),
                 firstFolded(gi) && /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
@@ -4116,7 +4118,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
               (!folds(app.app_name) || othersShown) && /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
                 "button",
                 {
-                  className: cn("nc-navitem", app.app_name === activeGroupName && "active"),
+                  className: cn("nc-navitem", app.app_name === (surfaceEntry || activeGroupName) && "active"),
                   "aria-label": (
                     /* //// Neoffice — folded, what waits is the tip's second line and the button's label (20.11.2026) */
                     wordsOf(app.app_name) ? titleOf(app.app_name, app.app_title) : void 0

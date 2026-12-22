@@ -22,7 +22,10 @@ interface NeoCockpitProps {
     defaultApp?: string;
     /** Standalone-app surfaces (Drive, LMS, Helpdesk, CRM): inject this app
      *  into the module switcher and pin it on entry. While it is the current
-     *  module the nav shows `contextNav` instead of desk workspaces. */
+     *  module the nav shows `contextNav` instead of desk workspaces.
+     *  //// Neoffice — a surface that hands NO contextNav is an entry of the menu itself (the shop, Jérémy 22.12.2026):
+     *  Neoffice's spaces are drawn and its entry is lit on all its pages; its tabs unfold under it when the app gives
+     *  them (`window.neoffice_tabs`, src/menuTabs.ts). */
     surfaceApp?: {
         name: string;
         title: string;
