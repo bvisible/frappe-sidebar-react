@@ -315,6 +315,10 @@ function pressRow(door) {
 function plainClick(e) {
   return !e.defaultPrevented && (e.button ?? 0) === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
 }
+function ownHome(boot) {
+  const route = boot?.neo_home_route;
+  return typeof route === "string" && /^\/(?![/\\])/.test(route) ? route : null;
+}
 var DOCK_DEFAULT = 5;
 var DOCK_MAX = 6;
 function dockTiles(tiles, pins, onScreen) {
@@ -3048,11 +3052,12 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
       window.location.href = route2;
     }
   }, [env, onNavigate]);
+  const homeOfItsOwn = ownHome(boot);
+  const homeHref = isPortal ? "/me" : homeOfItsOwn || homeUrl;
   const goHome = () => {
-    if (isPortal) window.location.href = "/me";
+    if (isPortal || homeOfItsOwn) window.location.href = homeHref;
     else navigate(homeUrl);
   };
-  const homeHref = isPortal ? "/me" : homeUrl;
   const openCompanyConfig = (0, import_react3.useCallback)(() => {
     const f = window.frappe;
     if (env === "desk" && f?.db?.get_list && f?.set_route) {
@@ -3471,7 +3476,8 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
       };
       return /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "nc-appdock-wrap", children: [
         /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("nav", { className: "nc-appdock", "aria-label": tr("Apps"), children: [
-          !home && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+          !home && !homeOfItsOwn && //// Neoffice — no house for an account with no desk (22.12)
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
             "a",
             {
               className: "nc-appdock-btn",
@@ -3515,6 +3521,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
             /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "t", children: tr("Apps") }),
             canPin && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "s", children: tr("Pin the ones you want at hand, six at most. Your choice follows your account.") })
           ] }),
+          !homeOfItsOwn && //// Neoffice — as the dock's house (22.12)
           /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
             "a",
             {
@@ -3595,7 +3602,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
         exp ? /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "nc-brandrow", children: [
           /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("span", { className: "nc-logo-slot", children: [
             /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(LogoLink, { onClick: goHome, href: homeHref, mark: false, height: 20 }),
-            !isGuest && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+            !isGuest && !homeOfItsOwn && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
               "a",
               {
                 className: "nc-newtab",
@@ -3699,7 +3706,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
           }
         ),
         appMenuOpen && /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "nc-menu", style: { top: "100%", left: 0, right: 0, marginTop: 0 }, children: [
-          appsMenu && /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(import_jsx_runtime3.Fragment, { children: [
+          appsMenu && !homeOfItsOwn && /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(import_jsx_runtime3.Fragment, { children: [
             /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
               "a",
               {
@@ -3978,7 +3985,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
                 ]
               }
             ),
-            isSimple && surfaceNavActive() && /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(import_jsx_runtime3.Fragment, { children: [
+            isSimple && !homeOfItsOwn && surfaceNavActive() && /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(import_jsx_runtime3.Fragment, { children: [
               /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
                 "a",
                 {
@@ -4630,7 +4637,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
               /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_lucide_react2.Calculator, { size: 16 }),
               /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { children: tr("Calculator") })
             ] }),
-            !railOn && /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("button", { className: "item", onClick: () => navigate(homeUrl), children: [
+            !railOn && !homeOfItsOwn && /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("button", { className: "item", onClick: () => navigate(homeUrl), children: [
               /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_lucide_react2.Home, { size: 16 }),
               /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { children: tr("Home") })
             ] }),
