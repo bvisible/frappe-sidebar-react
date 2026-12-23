@@ -12,9 +12,12 @@ const MY_MAIL = {
     script: '/assets/frappe_webmail/js/mail_team.js?v=1',
     call: 'frappe_webmail.mail_team.open_mine',
 }
+// What an entry is once read: a function to call, no page, no word, among the apps' entries
+const READ = { ...MY_MAIL, route: '', tag: '', place: 'apps' }
+const MY_SUBSCRIPTION = { key: 'subscription', label: 'Mon abonnement', icon: 'credit-card', tag: 'Go Salon', route: '/app/my-subscription', place: 'client-area' }
 
 test('an entry the boot gives is drawn with its count', () => {
-    assert.deepEqual(userMenuEntries({ neo_user_menu: [MY_MAIL] }), [MY_MAIL])
+    assert.deepEqual(userMenuEntries({ neo_user_menu: [MY_MAIL] }), [READ])
 })
 
 test('a boot without entries, or an older server, draws none', () => {
@@ -55,6 +58,22 @@ test('the person menu draws the entries the boot gives, after « Account setting
     const source = readFileSync(new URL('../src/NeoCockpit.tsx', import.meta.url), 'utf8')
     assert.match(source, /const userMenu = useMemo\(\(\) => userMenuEntries\(/)
     const settings = source.indexOf("tr('Account settings')")
-    const entries = source.indexOf('userMenu.map(')
+    const entries = source.indexOf("userMenu.filter((it) => it.place === 'apps')")
     assert.ok(settings > 0 && entries > settings, 'the apps’ entries come after « Account settings »')
+})
+
+test('an entry may lead to a page of the desk, with its word, above the client area', () => {
+    const [entry] = userMenuEntries({ neo_user_menu: [MY_SUBSCRIPTION] })
+    assert.deepEqual(entry, { ...MY_SUBSCRIPTION, badge: 0, script: null, call: '' })
+    const source = readFileSync(new URL('../src/NeoCockpit.tsx', import.meta.url), 'utf8')
+    const beside = source.indexOf("userMenu.filter((it) => it.place === 'client-area')")
+    assert.ok(beside > 0 && beside < source.indexOf("tr('Client area')"), 'it stands above « Client area »')
+})
+
+test('an address that is not a page of the desk is not one', () => {
+    for (const route of ['https://evil.example', '//evil.example', '/app/../logout', '/api/method/x', 'javascript:alert(1)', '/app/x?y=1']) {
+        assert.deepEqual(userMenuEntries({ neo_user_menu: [{ ...MY_SUBSCRIPTION, route }] }), [])
+    }
+    // A word, never a sentence
+    assert.equal(userMenuEntries({ neo_user_menu: [{ ...MY_SUBSCRIPTION, tag: 'x'.repeat(80) }] })[0].tag.length, 24)
 })

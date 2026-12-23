@@ -1292,3 +1292,10 @@ html.neo-touch .nc-approvals-panel .row { min-height: 44px; }
   border-radius: 999px; background: #f55d1a; color: #141414;
   font-size: 10.5px; font-weight: 700; line-height: 20px; text-align: center; font-variant-numeric: tabular-nums;
 }
+/* //// Neoffice — the word an entry wears at its right (userMenu.ts, « My subscription »: the offer's name): sand, the
+   tone of a plain state (design system §6.1). It never wraps, and the entry's own words give way first. */
+.nc-menu .item .nc-um-tag {
+  margin-left: auto; padding: 5px 8px; flex-shrink: 0; border-radius: 999px;
+  background: var(--nc-accent-soft); color: var(--nc-accent-deep);
+  font-size: 11.5px; font-weight: 600; line-height: 1; white-space: nowrap;
+}

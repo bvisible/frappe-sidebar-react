@@ -4,6 +4,9 @@
 // cockpit for each. The server says it instead, in the boot (`neo_user_menu`: one entry per app, with a label, an icon,
 // a count, the script to load and the function to call), and the cockpit only draws and runs it: no business logic here
 // (Neoffice/Refonte-Workspaces/08-Architecture-Ce-Qui-Vit-Ou).
+// 23.12.2026: an entry may lead to a page of the desk instead of calling a function (« My subscription », neoffice_theme:
+// the function lives on the desk only, the page opens from Drive or Raven too), wear a word at its right (the offer's
+// name) and stand beside the client area, whose neighbour it is.
 
 export interface UserMenuEntry {
     key: string
@@ -12,6 +15,12 @@ export interface UserMenuEntry {
     badge: number
     script: string | null
     call: string
+    /** A page of the desk to open, in place of a function: « /app/my-subscription » */
+    route: string
+    /** A word at the right of the entry, as it is: « Go Salon » */
+    tag: string
+    /** Where it stands: with the apps' entries, or just above « Client area » */
+    place: 'apps' | 'client-area'
 }
 
 export interface UserMenuBoot {
@@ -22,6 +31,8 @@ export interface UserMenuBoot {
 const CALL = /^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)*$/
 // A script of the instance's own assets, never another site's
 const SCRIPT = /^\/assets\/[\w./-]+\.js(\?[\w=&.-]*)?$/
+// A page of the desk, never another site's nor a door of the server
+const ROUTE = /^\/app\/[\w-]+(\/[\w-]+)*$/
 // The most entries the menu takes from the apps
 const MOST = 6
 
@@ -37,12 +48,17 @@ export function userMenuEntries(boot: UserMenuBoot | undefined): UserMenuEntry[]
         const key = typeof e.key === 'string' ? e.key : ''
         const label = typeof e.label === 'string' ? e.label.trim() : ''
         const call = typeof e.call === 'string' ? e.call : ''
-        if (!key || keys.has(key) || !label || !CALL.test(call)) continue
+        const route = typeof e.route === 'string' && ROUTE.test(e.route) ? e.route : ''
+        if (!key || keys.has(key) || !label || (!CALL.test(call) && !route)) continue
         const script = typeof e.script === 'string' && SCRIPT.test(e.script) && !e.script.includes('..') ? e.script : null
         if (typeof e.script === 'string' && e.script && !script) continue
         const badge = typeof e.badge === 'number' && Number.isFinite(e.badge) && e.badge > 0 ? Math.floor(e.badge) : 0
+        const tag = typeof e.tag === 'string' ? e.tag.trim().slice(0, 24) : ''
         keys.add(key)
-        out.push({ key, label, icon: typeof e.icon === 'string' ? e.icon : '', badge, script, call })
+        out.push({
+            key, label, icon: typeof e.icon === 'string' ? e.icon : '', badge, script, call: route ? '' : call, route, tag,
+            place: e.place === 'client-area' ? 'client-area' : 'apps',
+        })
         if (out.length >= MOST) break
     }
     return out

@@ -30,7 +30,7 @@ import {
     StickyNote, NotebookPen, Ticket, Trash2, TrendingDown, TrendingUp, Trophy, UserCheck, Users, User as UserIcon, Wallet, Warehouse,
     Wrench, Bell, ChevronsUpDown, LogOut, PanelLeftClose, PanelLeftOpen,
     Eye, EyeOff, Lock, UserPlus, Share2, Calendar, Smartphone, MonitorSmartphone, Pin, type LucideIcon,
-    Folder, FilePen, ShieldAlert, Monitor, Sun, ChevronLeft,
+    Folder, FilePen, ShieldAlert, Monitor, Sun, ChevronLeft, CreditCard,
 } from 'lucide-react'
 import { cn } from './utils'
 import { NeoLogo } from './NeoLogo'
@@ -65,7 +65,7 @@ import { canManageKiosks, type KioskBoot } from './kiosks'
 import { activeSpace, breadcrumbWorkspace, spaceOfPage } from './activeSpace'
 import { hasWebsite, type WebsiteBoot } from './website'
 //// Neoffice — what an app adds to the person's menu, from the boot (« My mail », frappe_webmail; 18.11.2026)
-import { runUserMenuEntry, userMenuEntries, type UserMenuBoot } from './userMenu'
+import { runUserMenuEntry, userMenuEntries, type UserMenuBoot, type UserMenuEntry } from './userMenu'
 //// Neoffice — the glow of a space's entry instead of a number (neo_sidebar_signal; Jérémy, 20.11.2026)
 import { afterPageChange, afterSignals, countIn, glowWords, lit, toMarkSeen, topUnseen, ARRIVAL_MS, type Glows, type SpaceSignals, type TopPhase } from './spaceSignals'
 //// Neoffice — the tabs of a space listed under its entry, at the reader's choice (24.11.2026)
@@ -1779,6 +1779,18 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
             window.location.href = route
         }
     }, [env, onNavigate])
+    //// Neoffice — one entry an app adds to the person's menu (userMenu.ts): its icon, its words, its tag, its count
+    const userMenuItem = (it: UserMenuEntry) => (
+        <button key={it.key} className="item" onClick={() => {
+            setUserMenuOpen(false)
+            if (it.route) navigate(it.route)
+            else void runUserMenuEntry(it).catch(() => undefined)
+        }}>
+            {it.icon === 'mail' ? <Mail size={16} /> : it.icon === 'credit-card' ? <CreditCard size={16} /> : <Circle size={16} />}<span>{it.label}</span>
+            {it.tag && <span className="nc-um-tag">{it.tag}</span>}
+            {it.badge > 0 && <span className="nc-um-count" aria-label={tr('{0} waiting', [it.badge])}>{it.badge}</span>}
+        </button>
+    )
     // Where the logo leads. A portal customer's home is their account page, a
     // website page: a full load, never the surface's own router (which knows no /me).
     //// Neoffice — an account with no desk (navLink.ts, ownHome): its own home, by a full load too, and no way to « Neoffice »
@@ -3236,12 +3248,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
                             <button className="item" onClick={() => navigate('/app/user-profile')}><Settings size={16} /><span>{tr('Account settings')}</span></button>
                             {/* //// Neoffice — an app's own page for the person (« My mail »: their mailboxes and their signature), as the
                                 boot names it (userMenu.ts); its count, in the signal pill of the counts, says what waits for them. */}
-                            {userMenu.map((it) => (
-                                <button key={it.key} className="item" onClick={() => { setUserMenuOpen(false); void runUserMenuEntry(it).catch(() => undefined) }}>
-                                    {it.icon === 'mail' ? <Mail size={16} /> : <Circle size={16} />}<span>{it.label}</span>
-                                    {it.badge > 0 && <span className="nc-um-count" aria-label={tr('{0} waiting', [it.badge])}>{it.badge}</span>}
-                                </button>
-                            ))}
+                            {userMenu.filter((it) => it.place === 'apps').map(userMenuItem)}
                             {/* //// Neoffice — beside the rail (variant C, 21.10): « Documentation » (the lifebuoy's), « Home » (the
                                 logo's) and « View Website » (in « ⋯ ») leave, each a second door to what the menu already opens.
                                 « Customize the menu » left it too on 19.11: it is in the dock's « ⋯ », once. */}
@@ -3250,6 +3257,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
                             <button className="item" onClick={() => { setUserMenuOpen(false); openCalculator() }}><Calculator size={16} /><span>{tr('Calculator')}</span></button>
                             {!railOn && !homeOfItsOwn && <button className="item" onClick={() => navigate(homeUrl)}><Home size={16} /><span>{tr('Home')}</span></button>}
                             {!railOn && showWebsite && <button className="item" onClick={() => { setUserMenuOpen(false); window.open('/', '_blank', 'noopener') }}><Globe size={16} /><span>{tr('View Website')}</span></button>}
+                            {userMenu.filter((it) => it.place === 'client-area').map(userMenuItem)}
                             {/* Back to the client area, in a NEW tab: the ERP stays where the person left it.
                                 Same gate as "Company Configuration": whoever administers the company. */}
                             {canConfigureCompany && <button className="item" onClick={() => { setUserMenuOpen(false); window.open(accountLink || accountUrl, '_blank', 'noopener') }}><ExternalLink size={16} /><span>{tr('Client area')}</span></button>}
