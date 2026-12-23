@@ -22,6 +22,17 @@ export function plainClick(e: ClickLike): boolean {
     return !e.defaultPrevented && (e.button ?? 0) === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey
 }
 
+//// Neoffice — an account with no desk of its own (22.12.2026): who opens the shop's plugins and nothing else is sent back to the
+//// shop from every page of the desk, so the house of the dock turned in circles. neoffice_theme says it in the boot
+//// (shop_door.leave_out_the_desk, `neo_home_route`): the page that is this account's home.
+
+/** The home of an account that has no desk: the page the logo leads to, and no « Neoffice » row anywhere. `null` for an
+ *  account of the desk. Only a page of this site: a boot that names anything else names nothing. */
+export function ownHome(boot: unknown): string | null {
+    const route = (boot as { neo_home_route?: unknown } | null | undefined)?.neo_home_route
+    return typeof route === 'string' && /^\/(?![/\\])/.test(route) ? route : null
+}
+
 /** An application of the rail, as the boot's surface_apps names it. */
 export interface RailTile {
     name: string

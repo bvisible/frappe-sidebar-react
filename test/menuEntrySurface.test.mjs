@@ -70,6 +70,8 @@ const FIXTURE = (cockpit) => `
             { app_name: 'commera', app_title: 'Shop', app_route: '/commera', workspaces: [] },
         ] } }
     window.fetch = async () => new Response('{"message":[]}', { headers: { 'Content-Type': 'application/json' } })
+    // An account that opens the shop's plugins and nothing else: neoffice_theme names its home (shop_door.py).
+    if (window.NO_DESK) window.frappe.boot.neo_home_route = '/commera'
     if (window.SIMPLE) {
         window.frappe.boot.neo_mode = 'Simple'
         window.frappe.boot.neo_simple_spaces = [
@@ -116,9 +118,9 @@ async function fixture() {
     return built
 }
 
-const PAGE = ({ mode, tabs, folded, simple }) => `<!doctype html><meta charset="utf-8">
+const PAGE = ({ mode, tabs, folded, simple, noDesk }) => `<!doctype html><meta charset="utf-8">
     <style>html, body { height: 100%; margin: 0 } body { display: flex } #root { display: contents }</style>
-    <script>window.MODE = ${JSON.stringify(mode)}; window.TABS = ${Boolean(tabs)}; window.FOLDED = ${Boolean(folded)}; window.SIMPLE = ${Boolean(simple)}</script>
+    <script>window.MODE = ${JSON.stringify(mode)}; window.TABS = ${Boolean(tabs)}; window.FOLDED = ${Boolean(folded)}; window.SIMPLE = ${Boolean(simple)}; window.NO_DESK = ${Boolean(noDesk)}</script>
     <div id="root"></div><script src="/fixture.js"></script>`
 
 /** The state of the menu: its rows (name, lit, address), the rows of a list unfolded under one, and the carets. */
@@ -134,7 +136,7 @@ const STATE = `(() => {
     }
 })()`
 
-async function session({ mode, tabs = false, folded = false, simple = false }, run) {
+async function session({ mode, tabs = false, folded = false, simple = false, noDesk = false }, run) {
     assert.ok(chromium && existsSync(chromium), 'Chromium is required: set CHROME_BIN to an installed executable')
     const script = await fixture()
     const profile = await mkdtemp(path.join(tmpdir(), 'neoffice-entry-surface-profile-'))
@@ -150,7 +152,7 @@ async function session({ mode, tabs = false, folded = false, simple = false }, r
                 const { requestId, request } = message.params
                 const url = new URL(request.url)
                 const body = url.origin === ORIGIN && url.pathname === '/fixture.js' ? script
-                    : url.origin === ORIGIN && url.pathname.startsWith('/commera') ? Buffer.from(PAGE({ mode, tabs, folded, simple })) : null
+                    : url.origin === ORIGIN && url.pathname.startsWith('/commera') ? Buffer.from(PAGE({ mode, tabs, folded, simple, noDesk })) : null
                 if (body) {
                     send('Fetch.fulfillRequest', { requestId, responseCode: 200, body: body.toString('base64'), responseHeaders: [
                         { name: 'Content-Type', value: url.pathname.endsWith('.js') ? 'text/javascript' : 'text/html; charset=utf-8' }] },
@@ -274,4 +276,28 @@ test('an app that is no surface lights nothing by this rule and draws no caret',
         assert.deepEqual(menu.rows.filter((row) => row.lit).map((row) => row.label), [])
         assert.equal(menu.carets, 0)
     })
+})
+
+//// Neoffice — 22.12.2026: the shop sends an account of its plugins back from every page of the desk, so a way to « Neoffice »
+//// turned in circles. The account of the desk keeps its house at the same places.
+test('an account with no desk has no way to « Neoffice », and its logo leads to its own home', async () => {
+    // What names Neoffice in the sidebar and its open menu, but the logo.
+    const WAYS = `[...document.querySelectorAll('${SIDE} a, ${SIDE} button')]
+        .filter((el) => !el.matches('.nc-logo-link') && /Neoffice/.test([el.textContent, el.title, el.getAttribute('aria-label')].join(' ')))
+        .map((el) => el.className.split(' ')[0])`
+    const LOGO = `document.querySelector('${SIDE} .nc-logo-link').getAttribute('href')`
+    const PLACES = [
+        ['the dock, its « ⋯ » and the plus of the logo', {}, '.nc-appdock-more', ['nc-newtab', 'nc-appdock-btn', 'item']],
+        ['the list of applications of the folded menu', { folded: true }, '.nc-switch', ['item']],
+        ['the row of Simple mode', { simple: true }, null, ['nc-newtab', 'nc-navitem']],
+    ]
+    for (const [place, look, opener, ways] of PLACES) {
+        for (const noDesk of [false, true]) {
+            await session({ mode: 'own-menu', noDesk, ...look }, async ({ evaluate, click }) => {
+                if (opener) await click(`${SIDE} ${opener}`)
+                assert.deepEqual((await evaluate(WAYS)).sort(), noDesk ? [] : [...ways].sort(), `${place}, ${noDesk ? 'no desk' : 'a desk'}`)
+                assert.equal(await evaluate(LOGO), noDesk ? '/commera' : '/app/home', place)
+            })
+        }
+    }
 })

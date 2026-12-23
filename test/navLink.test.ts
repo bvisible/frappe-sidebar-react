@@ -4,7 +4,7 @@
 // and keeps the one on screen even when the reader's menu hides it.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { plainClick, railTiles, dockTiles, nextPins, pinRows, DOCK_DEFAULT, DOCK_MAX } from '../src/navLink.ts'
+import { plainClick, railTiles, dockTiles, nextPins, ownHome, pinRows, DOCK_DEFAULT, DOCK_MAX } from '../src/navLink.ts'
 
 test('a plain click with the main button is the page\'s', () => {
     assert.equal(plainClick({ button: 0 }), true)
@@ -110,4 +110,14 @@ test('while « ⋯ » is open, its rows keep the order they had when it opened; 
     const fewer = dockTiles(SUITE.filter(t => t.name !== 'lms'), null)
     assert.deepEqual(pinRows(fewer, { pinned: ['mail'], others: ['lms', 'wiki'] }).others.map(t => t.name).slice(0, 1), ['wiki'])
     assert.ok(pinRows(fewer, { pinned: ['mail'], others: ['lms', 'wiki'] }).others.some(t => t.name === 'helpdesk'))
+})
+
+test('an account with no desk has the home its boot names, a page of this site and nothing else', () => {
+    assert.equal(ownHome({ neo_home_route: '/commera' }), '/commera')
+    for (const boot of [undefined, null, {}, { neo_home_route: null }, { neo_home_route: 1 }, { neo_home_route: '' }]) {
+        assert.equal(ownHome(boot), null, JSON.stringify(boot))
+    }
+    for (const route of ['javascript:alert(1)', 'https://elsewhere.test', '//elsewhere.test', '/\\\\elsewhere.test']) {
+        assert.equal(ownHome({ neo_home_route: route }), null, route)
+    }
 })

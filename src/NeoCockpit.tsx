@@ -58,7 +58,7 @@ import { getPageNav, subscribePageNav, shownPageNav, dockOf, searchOf, createQue
 //// Neoffice — the module card of a lent navigation and of a standalone application (src/moduleCard.ts)
 import { moduleCardOf, deskOnScreen } from './moduleCard'
 //// Neoffice — the entries are links (src/navLink.ts, 21.10), and the applications' dock at the foot of the menu (19.11)
-import { plainClick, dockTiles, nextPins, pinRows, DOCK_MAX, type RailTile } from './navLink'
+import { plainClick, dockTiles, nextPins, ownHome, pinRows, DOCK_MAX, type RailTile } from './navLink'
 //// Neoffice — who the cockpit offers « Bornes » to: the server's rule, from the boot (#896)
 import { canManageKiosks, type KioskBoot } from './kiosks'
 //// Neoffice — the space a page lights, from the page itself (maintenance#2813)
@@ -1781,12 +1781,13 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
     }, [env, onNavigate])
     // Where the logo leads. A portal customer's home is their account page, a
     // website page: a full load, never the surface's own router (which knows no /me).
+    //// Neoffice — an account with no desk (navLink.ts, ownHome): its own home, by a full load too, and no way to « Neoffice »
+    const homeOfItsOwn = ownHome(boot)
+    const homeHref = isPortal ? '/me' : homeOfItsOwn || homeUrl //// Neoffice — the logo's address, for a new tab (21.10)
     const goHome = () => {
-        if (isPortal) window.location.href = '/me'
+        if (isPortal || homeOfItsOwn) window.location.href = homeHref
         else navigate(homeUrl)
     }
-    //// Neoffice — the logo's address, for the browser to open it in a new tab (21.10)
-    const homeHref = isPortal ? '/me' : homeUrl
 
     // Company config is a normal doctype keyed by Company. On a single-company
     // instance there's exactly one record — open its form directly instead of a
@@ -2311,7 +2312,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
             return (
                 <div className="nc-appdock-wrap">
                     <nav className="nc-appdock" aria-label={tr('Apps')}>
-                        {!home && (
+                        {!home && !homeOfItsOwn && ( //// Neoffice — no house for an account with no desk (22.12)
                             <a className="nc-appdock-btn" aria-label="Neoffice" {...tipProps('Neoffice', tr('Home'), true)}
                                 {...linkTo(homeHref, () => { hideTip(); setMobileOpen(false); goHome() })}>
                                 <ThemeIcon name="house" size={20} fallback={<Home size={19} strokeWidth={1.6} />} />
@@ -2337,11 +2338,13 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
                                 <span className="t">{tr('Apps')}</span>
                                 {canPin && <span className="s">{tr('Pin the ones you want at hand, six at most. Your choice follows your account.')}</span>}
                             </div>
-                            <a className={cn('item', home && 'active')} aria-current={home ? 'page' : undefined}
-                                {...linkTo(homeHref, () => { hideTip(); setAppMenuOpen(false); setMobileOpen(false); goHome() })}>
-                                <ThemeIcon name="house" fallback={<Home size={16} />} />
-                                <span>Neoffice</span>
-                            </a>
+                            {!homeOfItsOwn && ( //// Neoffice — as the dock's house (22.12)
+                                <a className={cn('item', home && 'active')} aria-current={home ? 'page' : undefined}
+                                    {...linkTo(homeHref, () => { hideTip(); setAppMenuOpen(false); setMobileOpen(false); goHome() })}>
+                                    <ThemeIcon name="house" fallback={<Home size={16} />} />
+                                    <span>Neoffice</span>
+                                </a>
+                            )}
                             {rows.pinned.length > 0 && <div className="nc-custom-label">{tr('In the dock · {0} of {1}', [dock.pinned.length, DOCK_MAX])}</div>}
                             {rows.pinned.map(t => appRow(t, pinnedNames.includes(t.name)))}
                             {rows.others.length > 0 && <div className="nc-custom-label">{tr('Other applications')}</div>}
@@ -2382,7 +2385,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
                                 <LogoLink onClick={goHome} href={homeHref} mark={false} height={20} />
                                 {/* //// Neoffice — « neoffice⁺ »: a discreet plus up against the wordmark opens Neoffice in a new tab
                                     (Jérémy, 21.10: « comme si c'était un peu genre NeoOffice Plus ») */}
-                                {!isGuest && (
+                                {!isGuest && !homeOfItsOwn && (
                                     <a className="nc-newtab" href={homeHref} target="_blank" rel="noopener"
                                         aria-label={tr('Open Neoffice in a new tab')} {...tipProps(tr('Open Neoffice in a new tab'))}
                                         onClick={hideTip}>
@@ -2471,8 +2474,8 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
                                 maintenance#1622). It wears the icon of « My space », the desk's own home, and it is the marked one
                                 where the desk is the page on screen (deskOnScreen: « no module card » alone would mark it in Mint too).
                                 Not a tile of the theme's: the cockpit owns the logo and its destination, so it draws the way back
-                                whatever theme the instance runs. */}
-                            {appsMenu && (
+                                whatever theme the instance runs. Not for an account with no desk (ownHome, 22.12). */}
+                            {appsMenu && !homeOfItsOwn && (
                                 <>
                                     {/* //// Neoffice — links, for a new tab (21.10) */}
                                     <a className={cn('item', deskOnScreen(env, lentCard) && 'active')} aria-current={deskOnScreen(env, lentCard) ? 'true' : undefined}
@@ -2686,7 +2689,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
                         menu's row in Advanced mode, and not « Home »: Drive, Meet, Learning and the help desk have a « Home » row of their
                         own in that navigation (seen on osiris), and two of the same name would lead to two places. The tip is cleared on the
                         click: on the desk the row can be gone at once. */}
-                    {isSimple && surfaceNavActive() && (
+                    {isSimple && !homeOfItsOwn && surfaceNavActive() && (
                         <>
                             <a className="nc-navitem" title={exp ? tr('Home') : undefined} {...(!exp ? tipProps('Neoffice', tr('Home')) : {})}
                                 {...linkTo(homeHref, () => { hideTip(); setMobileOpen(false); goHome() })}>
@@ -3245,7 +3248,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
                             {!railOn &&<button className="item" onClick={() => { setUserMenuOpen(false); if (onHelp) { onHelp() } else { setOpenPanel('help') } }}><BookOpen size={16} /><span>{tr('Documentation')}</span></button>}
                             {/* The menu closes first: it stayed open above the calculator's veil. */}
                             <button className="item" onClick={() => { setUserMenuOpen(false); openCalculator() }}><Calculator size={16} /><span>{tr('Calculator')}</span></button>
-                            {!railOn && <button className="item" onClick={() => navigate(homeUrl)}><Home size={16} /><span>{tr('Home')}</span></button>}
+                            {!railOn && !homeOfItsOwn && <button className="item" onClick={() => navigate(homeUrl)}><Home size={16} /><span>{tr('Home')}</span></button>}
                             {!railOn && showWebsite && <button className="item" onClick={() => { setUserMenuOpen(false); window.open('/', '_blank', 'noopener') }}><Globe size={16} /><span>{tr('View Website')}</span></button>}
                             {/* Back to the client area, in a NEW tab: the ERP stays where the person left it.
                                 Same gate as "Company Configuration": whoever administers the company. */}

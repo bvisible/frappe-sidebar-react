@@ -68,7 +68,7 @@ test('the four entries under the module list wear the theme\'s duotone icons, wi
 test('the applications\' list opens with a « Neoffice » row that leads back to the desk, marked where the desk is on screen', () => {
     //// Neoffice — the row in the applications' list, not the rail's (which comes first in the file, 21.10); a link since
     //// then, for a new tab
-    const list = source.indexOf('{appsMenu && (')
+    const list = source.indexOf('{appsMenu && !homeOfItsOwn && (')
     const at = source.indexOf("{...tipProps('Neoffice', tr('Home'))}", list)
     assert.ok(list > 0 && at > 0, 'the row exists')
     const row = source.slice(source.lastIndexOf('<a ', at), source.indexOf('</a>', at))
@@ -81,7 +81,7 @@ test('the applications\' list opens with a « Neoffice » row that leads back to
     assert.match(row, /<span[^>]*>Neoffice<\/span>/)
     // first of the list: above the theme's applications, and only in the two levels' menu
     assert.ok(at < source.indexOf('{appsMenu && appTiles.map('), 'above the theme\'s applications')
-    assert.match(source.slice(source.lastIndexOf('{appsMenu && (', at), at), /^\{appsMenu && \(\s*<>\s*(\{\/\*[^]*?\*\/\}\s*)?<a /)
+    assert.match(source.slice(source.lastIndexOf('{appsMenu && !homeOfItsOwn && (', at), at), /^\{appsMenu && !homeOfItsOwn && \(\s*<>\s*(\{\/\*[^]*?\*\/\}\s*)?<a /)
     assert.match(row, /linkTo\(homeHref, /) // a link to the logo's address, for a new tab
 })
 
@@ -96,7 +96,7 @@ test('a tip goes with the module menu: no « mouseleave » reaches a row that is
 
 test('in Simple mode, inside an application whose own navigation is drawn, the sidebar opens with a « Neoffice » row that leads where the logo does', () => {
     // no module menu in this mode and the spaces' list (with its home row) is not drawn there: only the logo led back (Jérémy, 16.10)
-    const at = source.indexOf('{isSimple && surfaceNavActive() && (')
+    const at = source.indexOf('{isSimple && !homeOfItsOwn && surfaceNavActive() && (')
     assert.ok(at > 0, 'the row exists')
     const row = source.slice(at, source.indexOf('</a>', at))
     // the logo's destination, the tip and the drawer closed; a link to the logo's address since 21.10, for a new tab
