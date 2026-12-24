@@ -46,6 +46,11 @@ interface NeoCockpitProps {
      *  an active flag (the host knows its router) and an optional badge. */
     contextNav?: {
         label?: string;
+        collapsed?: boolean;
+        onToggle?: () => void;
+        count?: string;
+        onGear?: () => void;
+        gearTitle?: string;
         items: {
             label: string;
             icon?: string;
@@ -57,6 +62,8 @@ interface NeoCockpitProps {
             dim?: boolean;
             shared?: boolean;
             sharedTitle?: string;
+            readOnly?: boolean;
+            readOnlyTitle?: string;
             onGear?: () => void;
             depth?: number;
             badgeTone?: 'accent';
