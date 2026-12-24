@@ -520,6 +520,9 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
     // the embedded light panels so the rail behaves the same everywhere
     //// Neoffice — 'approvals': the panel of the menu's row « To validate » (approvalRow.ts), one more of the companion panels
     const [openPanel, setOpenPanel] = useState<null | 'bell' | 'synk' | 'help' | 'mailmenu' | 'mail' | 'favorites' | 'events' | 'approvals'>(null)
+    //// Neoffice — the phone's drawer (z-index above the panels) hid the panel its own button opens: « Messages », « Help » and the
+    //// calendar opened behind it and nothing seemed to happen (neoffice-maintenance#4282). It is put away as a panel comes.
+    useEffect(() => { if (openPanel) setMobileOpen(false) }, [openPanel])
     //// Neoffice — the panel goes with its row: the last line answered somewhere else closes it (and it does not come back by itself)
     useEffect(() => { if (openPanel === 'approvals' && !rowShown(approvals)) setOpenPanel(null) }, [openPanel, approvals])
     //// Neoffice — the panel opens on fresh lines (a Vue app has no event to say the queue changed); skipped within 2 s of the last reading
@@ -3298,7 +3301,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
                                 boot names it (userMenu.ts); its count, in the signal pill of the counts, says what waits for them. */}
                             {userMenu.filter((it) => it.place === 'apps').map(userMenuItem)}
                             {/* //// Neoffice — Simple mode has no « Messages »: the SMS conversations are here (neoffice-maintenance#4282) */}
-                            {simpleChrome && sms.on && <button className="item" onClick={() => { setUserMenuOpen(false); sms.press() }}>
+                            {simpleChrome && sms.on && <button className="item" onClick={() => { setUserMenuOpen(false); setMobileOpen(false); sms.press() }}>
                                 <MessageSquareText size={16} /><span>{tr('SMS')}</span>
                                 {sms.unread > 0 && <span className="nc-um-count" aria-label={tr('{0} waiting', [sms.unread])}>{sms.unread}</span>}
                             </button>}
