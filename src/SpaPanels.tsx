@@ -13,11 +13,12 @@
  * poll every 60s and refresh when a panel opens).
  */
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { ExternalLink, Search, SquarePen, CalendarDays, CalendarClock, AlarmClock, ArrowRight } from 'lucide-react' //// Neoffice — ArrowRight: the « See all » link of the approvals panel (ApprovalsPanel below)
+import { ExternalLink, MessageSquareText, Search, SquarePen, CalendarDays, CalendarClock, AlarmClock, ArrowRight } from 'lucide-react' //// Neoffice — ArrowRight: the « See all » link of the approvals panel (ApprovalsPanel below); MessageSquareText: the SMS row
 import { cn } from './utils'
 //// Neoffice — the menu's row « To validate » (src/approvalRow.ts, neoffice-maintenance#4082) ////
 import { watchApprovals, watchRow, readQueue, panelLines, metaLine, APPROVALS_PAGE, QUEUE_METHOD, type ApprovalQueue, type ApprovalsWatch } from './approvalRow'
 import { tasksDoor, readNow, loadDoor, pressRow, TASKS_EVENT, COUNTS_METHOD, type TasksDoor } from './taskRow' //// Neoffice — the row « Tasks »
+import { smsOn, readUnread, openSms, linkOfNotice, SMS_EVENT, UNREAD_METHOD } from './smsRow' //// Neoffice — the SMS conversations
 import { plainClick } from './navLink'
 import { deskPath } from './pageNav'
 // //// Neoffice — « Demander de l'aide » in the help panel (src/assistLoader.ts) ////
@@ -80,6 +81,7 @@ interface NotificationLog {
     document_type?: string
     document_name?: string
     from_user?: string
+    link?: string //// Neoffice — where the notice leads when it says so (an answered SMS: the document, its conversation open)
     read?: 0 | 1
     creation?: string
 }
@@ -123,9 +125,10 @@ export function NotificationsPanel({ tr, onClose }: { tr: (s: string) => string;
                 {(logs || []).map(l => (
                     <a key={l.name}
                         className={cn('row', !l.read && 'unread')}
-                        href={l.document_type && l.document_name
+                        //// Neoffice — the notice's own address first, as the desk's bell does: upstream knows the document alone
+                        href={linkOfNotice(l.link) || (l.document_type && l.document_name
                             ? `/app/${l.document_type.toLowerCase().replace(/ /g, '-')}/${encodeURIComponent(l.document_name)}`
-                            : '/app/notification-log'}>
+                            : '/app/notification-log')}>
                         <span className="dot" />
                         <span className="main">
                             {/* subject is server-rendered trusted HTML (same as the desk panel) */}
@@ -255,8 +258,9 @@ interface WebmailEmail {
 /** Envelope click → tiny chooser: team chat (synk) or inbox (webmail).
  *  Webmail entry adapts: hidden when the app is absent, CTA when no
  *  account is configured. */
-export function MailMenu({ tr, onSynk, onMail, onConfigure, onClose }: {
-    tr: (s: string) => string
+export function MailMenu({ tr, sms, onSynk, onMail, onConfigure, onClose }: {
+    tr: (s: string, args?: (string | number)[]) => string
+    sms: SmsRow //// Neoffice — the SMS conversations: offered to who may send, one phone and one quota being everybody's
     onSynk: (() => void) | null
     onMail: () => void
     onConfigure: () => void
@@ -266,18 +270,12 @@ export function MailMenu({ tr, onSynk, onMail, onConfigure, onClose }: {
     const [mailState, setMailState] = useState<'loading' | 'ready' | 'none' | 'absent'>('loading')
     const [synkCount, setSynkCount] = useState(0)
     const [mailCount, setMailCount] = useState(0)
-    // SMS is offered only where the instance can send AND the user is allowed:
-    // one phone and one monthly quota are shared by everyone.
-    const [smsReady, setSmsReady] = useState(false)
     useEffect(() => {
         if (onSynk) {
             api<{ name: string; unread_count: number }[]>(
                 'raven.api.raven_message.get_unread_count_for_channels'
             ).then(res => setSynkCount((res || []).reduce((a, c) => a + (c.unread_count || 0), 0)))
         }
-        api<{ enabled: boolean; allowed: boolean }>('neoffice_theme.sms.can_use_sms')
-            .then(res => setSmsReady(!!(res && res.enabled && res.allowed)))
-            .catch(() => setSmsReady(false))
         api<WebmailAccount[]>('frappe_webmail.webmail_api.get_accounts').then(accounts => {
             if (accounts === null) { setMailState('absent'); return }
             if (!accounts.length) { setMailState('none'); return }
@@ -315,17 +313,17 @@ export function MailMenu({ tr, onSynk, onMail, onConfigure, onClose }: {
                         {mailCount > 0 && <span className="badge">{mailCount}</span>}
                     </button>
                 )}
-                {smsReady && (
-                    <button className="row" onClick={() => {
-                        onClose()
-                        const w = window as unknown as { neoffice?: { sms?: { quick_send?: () => void } } }
-                        w.neoffice?.sms?.quick_send?.()
-                    }}>
-                        <span className="av">✉</span>
+                {/* //// Neoffice — what was sent and what was answered, and « New SMS » in it (neoffice-maintenance#4282): it opened the
+                    //// sending window alone, and what people answered was read by nobody. */}
+                {sms.on && (
+                    <button className="row" onClick={() => { onClose(); sms.press() }}>
+                        <span className="av"><MessageSquareText size={17} strokeWidth={1.7} /></span>
                         <span className="main">
                             <span className="s">{tr('SMS')}</span>
-                            <span className="m">{tr('Send a text message')}</span>
+                            <span className="m">{sms.unread === 0 ? tr('Send, read and answer')
+                                : sms.unread === 1 ? tr('1 reply to read') : tr('{0} replies to read', [sms.unread])}</span>
                         </span>
+                        {sms.unread > 0 && <span className="badge">{sms.unread}</span>}
                     </button>
                 )}
                 {mailState === 'none' && (
@@ -756,6 +754,28 @@ export function useTasks(): { on: boolean; now: number; press: () => void } {
     }, [address, door])
     const press = useCallback(() => { void door().then(d => { if (d) pressRow(d) }) }, [door])
     return { on: Boolean(address), now, press }
+}
+
+//// Neoffice — the SMS conversations (smsRow.ts): whether this account has them, how many wait to be read, and their panel
+export interface SmsRow { on: boolean; unread: number; press: () => void }
+export function useSms(homeUrl: string): SmsRow {
+    const w = window as unknown as Parameters<typeof openSms>[0] & { frappe?: { boot?: unknown } }
+    const on = useRef(smsOn(w.frappe?.boot)).current
+    const [unread, setUnread] = useState(0)
+    useEffect(() => {
+        if (!on) return
+        const watch = watchRow<number>({
+            event: SMS_EVENT,
+            read: async () => readUnread(await api<unknown>(UNREAD_METHOD)),
+            refused: () => !refusedPolls.allows(pollKey(UNREAD_METHOD)),
+            target: window,
+            page: document,
+            onRead: (said) => setUnread(said ?? 0),
+        })
+        return watch.stop
+    }, [on])
+    const press = useCallback(() => openSms(w, homeUrl, (address) => { window.location.href = address }), [homeUrl])
+    return { on, unread, press }
 }
 
 /** The first three lines of the queue and « See all »: each line opens its page, as a link (a ⌘-click is the browser's). */

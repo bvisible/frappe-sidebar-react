@@ -22,7 +22,7 @@ import {
     Circle, DollarSign, Edit, ExternalLink, Factory, FileCheck, FileText,
     Filter, FolderOpen, GalleryVerticalEnd, GitBranch, Globe, GraduationCap, HandCoins, Headphones, HelpCircle, Home, Inbox,
     Image, Landmark, Layers, LayoutGrid, LifeBuoy, ListChecks, ListOrdered, Mail, MapPin,
-    LayoutDashboard, LogIn, Maximize, Menu, MessageSquare, Minimize, MoreHorizontal, MoreVertical, Package, Phone, Route as RouteIcon,
+    LayoutDashboard, LogIn, Maximize, Menu, MessageSquare, MessageSquareText, Minimize, MoreHorizontal, MoreVertical, Package, Phone, Route as RouteIcon,
     PieChart, Plus, Receipt, RefreshCw, Rocket, Scale, Search, Settings, ShoppingBag,
     ScreenShare, Server, Repeat, Moon, Presentation, Archive, HardDrive, Network, AtSign, Send, Brain, MessageCircle,
     Camera, KeyRound, HeartPulse, PackagePlus, Signpost,
@@ -36,7 +36,7 @@ import { cn } from './utils'
 import { NeoLogo } from './NeoLogo'
 import { NotificationsPanel, SynkPanel, HelpPanel, MailMenu, MailPanel, FavoritesPanel, EventsPanel, useDayEvents, useDayReminders, fetchFavorites, apiPost, useUnreadNotifications, useUnreadSynk, type CockpitFavorite } from './SpaPanels'
 //// Neoffice — the menu's row « To validate » (neoffice-maintenance#4082, src/approvalRow.ts): what waits for the reader's yes
-import { ApprovalsPanel, useApprovals, useTasks } from './SpaPanels'
+import { ApprovalsPanel, useApprovals, useSms, useTasks } from './SpaPanels'
 import { rowShown, badgeText, giveFocusBack } from './approvalRow'
 //// Neoffice — the ledger of refused polls (src/refusedPolls.ts, maintenance#1424)
 import { isRefusal, refusedPolls } from './refusedPolls'
@@ -513,6 +513,8 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
     const { queue: approvals, reread: rereadApprovals } = useApprovals()
     //// Neoffice — the row « Tasks » (taskRow.ts): the way to the drawer of the tasks between colleagues, with what calls now
     const tasks = useTasks()
+    //// Neoffice — the SMS conversations (smsRow.ts): in « Messages », and in the person's menu in Simple mode, which has no « Messages »
+    const sms = useSms(homeUrl)
     // SPA companion panels (notifications / synk / help): the desk provides
     // these through its own modules (onBell/onSynk/onHelp); SPA surfaces get
     // the embedded light panels so the rail behaves the same everywhere
@@ -697,6 +699,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
             const help = document.querySelector('.nc-side .nc-help')
             setHiddenAlert(!!(
                 (synk && synk.textContent) ||
+                document.querySelector('.nc-side .nc-synk .nc-sms-pip') || //// Neoffice — an SMS answered, behind the folded « … » (#4282)
                 (help && (help.querySelector('.nc-count')?.textContent || help.classList.contains('nc-glow')))
             ))
         }
@@ -2435,9 +2438,12 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
                         </button>
                     )}
                     {!simpleChrome && showUtil('mail') && <button className="nc-iconbtn nc-synk" {...(!exp ? tipProps(tr('Messages')) : {})} title={exp ? tr('Messages') : undefined}
+                        //// Neoffice — an SMS answered and not read lights the envelope until somebody reads it (cockpit.css `data-sms`)
+                        data-sms={sms.unread || undefined}
                         onClick={() => setOpenPanel(p => p === 'mailmenu' || p === 'mail' || p === 'synk' ? null : 'mailmenu')}>
                         <Mail size={17} strokeWidth={1.7} />
                         <span className="nc-count">{spaPanels && !onSynk && spaSynkCount > 0 ? spaSynkCount : undefined}</span>
+                        {sms.unread > 0 && <span className="pip nc-sms-pip" role="img" aria-label={sms.unread === 1 ? tr('1 reply to read') : tr('{0} replies to read', [sms.unread])} />}
                     </button>}
                     {/* the theme's SoftphoneWidget mounts its trigger here (desk only) */}
                     {!simpleChrome && <span className="nc-phone-slot" style={{ display: 'contents' }} />}
@@ -3291,6 +3297,11 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
                             {/* //// Neoffice — an app's own page for the person (« My mail »: their mailboxes and their signature), as the
                                 boot names it (userMenu.ts); its count, in the signal pill of the counts, says what waits for them. */}
                             {userMenu.filter((it) => it.place === 'apps').map(userMenuItem)}
+                            {/* //// Neoffice — Simple mode has no « Messages »: the SMS conversations are here (neoffice-maintenance#4282) */}
+                            {simpleChrome && sms.on && <button className="item" onClick={() => { setUserMenuOpen(false); sms.press() }}>
+                                <MessageSquareText size={16} /><span>{tr('SMS')}</span>
+                                {sms.unread > 0 && <span className="nc-um-count" aria-label={tr('{0} waiting', [sms.unread])}>{sms.unread}</span>}
+                            </button>}
                             {/* //// Neoffice — beside the rail (variant C, 21.10): « Documentation » (the lifebuoy's), « Home » (the
                                 logo's) and « View Website » (in « ⋯ ») leave, each a second door to what the menu already opens.
                                 « Customize the menu » left it too on 19.11: it is in the dock's « ⋯ », once. */}
@@ -3335,6 +3346,8 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
                         <span className="ua" style={{ background: userImage ? 'transparent' : colorFromName(userName) }}>
                             {userImage ? <img src={userImage} alt="" /> : userAbbr}
                         </span>
+                        {/* //// Neoffice — Simple mode: an SMS answered and not read, said on the menu that leads to it (#4282) */}
+                        {simpleChrome && sms.unread > 0 && <span className="nc-user-pip" role="img" aria-label={sms.unread === 1 ? tr('1 reply to read') : tr('{0} replies to read', [sms.unread])} />}
                         {exp && <span className="um nc-hide-collapsed">
                             <span className="n">{userName}</span>
                             {/* //// Neoffice — the name alone on the foot's line (19.11): the address is in the menu's head */}
@@ -3441,7 +3454,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
             )}
             {openPanel === 'help' && <HelpPanel tr={tr} wikiUrl={wikiUrl} onClose={() => setOpenPanel(null)} />}
             {openPanel === 'mailmenu' && (
-                <MailMenu tr={tr}
+                <MailMenu tr={tr} sms={sms}
                     onSynk={onSynk ? () => { setOpenPanel(null); onSynk() }
                         : (spaPanels ? () => setOpenPanel('synk') : null)}
                     onMail={() => setOpenPanel('mail')}

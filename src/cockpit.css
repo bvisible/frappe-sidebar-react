@@ -624,6 +624,10 @@ html.neo-touch .nc-tasks-trigger, .nc-drawer .nc-tasks-trigger { min-height: 44p
 .nc-user .um .e { font-size: 11px; color: var(--nc-ink-mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nc-user .uk { color: var(--nc-ink-mute); flex-shrink: 0; }
 .nc-side.collapsed .nc-user { padding: 0; justify-content: center; }
+/* //// Neoffice — Simple mode: an SMS answered and not read, on the person's button, whose menu leads to it (neoffice-maintenance#4282) */
+.nc-user { position: relative; }
+.nc-user-pip { position: absolute; left: 38px; top: 9px; width: 10px; height: 10px; border-radius: 50%; background: var(--nc-accent); box-shadow: 0 0 0 2px var(--nc-page); }
+.nc-side.collapsed .nc-user-pip { left: calc(50% + 9px); top: 0; }
 .nc-side.collapsed .nc-user .um, .nc-side.collapsed .nc-user .uk { display: none; }
 
 /* quick settings (in user menu) */
@@ -908,6 +912,8 @@ html.neo-touch .nc-tasks-trigger, .nc-drawer .nc-tasks-trigger { min-height: 44p
   clip: rect(0 0 0 0); white-space: nowrap; border: 0; box-shadow: none;
 }
 .nc-signals .nc-iconbtn .nc-bell-pip, .nc-signals .nc-more .nc-more-pip, .nc-signals .nc-date-badge { display: none !important; }
+/* //// Neoffice — the SMS dot becomes the glow too, and stays for a screen reader (neoffice-maintenance#4282) */
+.nc-signals .nc-iconbtn .nc-sms-pip { width: 1px; height: 1px; background: none; box-shadow: none; }
 .nc-signals .nc-iconbtn::before {
   content: ''; position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px;
   border-radius: 50%; background: var(--nc-signal-glow); opacity: 0; transform: scale(.6); pointer-events: none; z-index: 0;
@@ -917,6 +923,8 @@ html.neo-touch .nc-tasks-trigger, .nc-drawer .nc-tasks-trigger { min-height: 44p
    phone's drawer button when a space waits; the folded « … » when an icon it hides is lit */
 .nc-signals .nc-iconbtn.nc-unseen::before,
 .nc-signals .nc-iconbtn.has-unseen::before,
+.nc-signals .nc-iconbtn[data-sms]::before, /* //// Neoffice — an SMS answered, lit until somebody reads it */
+.nc-signals .nc-top.nc-actions-folded:has(.nc-iconbtn[data-sms]) .nc-more::before,
 .nc-signals .nc-top.nc-actions-folded:has(.nc-iconbtn.nc-unseen) .nc-more::before { opacity: .55; transform: scale(.9); }
 .nc-signals .nc-iconbtn.nc-breathe::before { animation: nc-signal-breathe 4.8s cubic-bezier(.2, 0, 0, 1) both; }
 .nc-signals .nc-iconbtn.nc-breathe > svg { animation: nc-signal-icon 4.8s cubic-bezier(.2, 0, 0, 1) both; }
