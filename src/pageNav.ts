@@ -62,8 +62,9 @@ export interface PageNav {
 
 //// Neoffice — what this cockpit understands of a lent navigation beyond app, nav, footer and route (21.10.2026): a
 //// page reads `window.NeoCockpit.pageNavFeatures` and falls back (its views as items of the navigation, the desk's
-//// search) on an older bundle, which has no such list.
-export const pageNavFeatures: readonly string[] = Object.freeze(['dock', 'search'])
+//// search) on an older bundle, which has no such list. `sections` (24.12.2026): a section folds, counts what it shows
+//// and has a gear; on an older bundle a page puts its settings where they were, in an entry of their own.
+export const pageNavFeatures: readonly string[] = Object.freeze(['dock', 'search', 'sections'])
 
 //// Neoffice — the desk's address, spelled the way the cockpit reads it (here, and not in a file of its own, because the
 //// tests run these modules in Node, which does not resolve an import between them without its extension).

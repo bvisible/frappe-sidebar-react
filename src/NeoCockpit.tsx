@@ -265,6 +265,14 @@ export interface NeoCockpitProps {
      *  an active flag (the host knows its router) and an optional badge. */
     contextNav?: {
         label?: string
+        // //// Neoffice — a section that folds, says how much of it is shown and leads to its settings (the calendars,
+        // asked on 24.12.2026: seventeen lines under one another, and a gear on each). `onToggle` makes its title a
+        // button, `collapsed` leaves its items out; `count` (« 3 of 9 ») and `gearTitle` come translated by the page. ////
+        collapsed?: boolean
+        onToggle?: () => void
+        count?: string
+        onGear?: () => void
+        gearTitle?: string
         items: {
             label: string
             icon?: string
@@ -279,6 +287,9 @@ export interface NeoCockpitProps {
             // //// Neoffice: a trailing "shared" icon + tooltip (shared calendars) ////
             shared?: boolean
             sharedTitle?: string
+            // //// Neoffice: a trailing eye + tooltip, for what the reader sees and cannot change ////
+            readOnly?: boolean
+            readOnlyTitle?: string
             // //// Neoffice: a trailing gear that opens a per-item settings menu
             // (calendars: rename / colour / share / delete / CalDAV) ////
             onGear?: () => void
@@ -2752,8 +2763,33 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
                     })}
                     {surfaceNavActive() && navSections && navSections.map((sec, si) => (
                         <div key={si} className="nc-ctx-sec">
-                            {sec.label && exp && <div className="nc-ctx-label">{tr(sec.label)}</div>}
-                            {sec.items.map((it, ii) => {
+                            {/* //// Neoffice — the head of a section: its title, a button when it folds, then its count and its gear */}
+                            {sec.label && exp && (
+                                <div className="nc-ctx-head">
+                                    {sec.onToggle
+                                        ? (
+                                            <button type="button" className={cn('nc-ctx-label', 'nc-ctx-fold', !sec.collapsed && 'open')}
+                                                aria-expanded={!sec.collapsed} onClick={sec.onToggle}>
+                                                <span className="nc-caret" aria-hidden="true" />
+                                                <span className="nl">{tr(sec.label)}</span>
+                                                {sec.count && <span className="nc-ctx-count">{sec.count}</span>}
+                                            </button>
+                                        )
+                                        : (
+                                            <div className="nc-ctx-label">
+                                                <span className="nl">{tr(sec.label)}</span>
+                                                {sec.count && <span className="nc-ctx-count">{sec.count}</span>}
+                                            </div>
+                                        )}
+                                    {sec.onGear && (
+                                        <button type="button" className="nc-ctx-headgear" title={sec.gearTitle || tr('Settings')}
+                                            aria-label={sec.gearTitle || tr('Settings')} onClick={sec.onGear}>
+                                            <Settings size={16} strokeWidth={1.6} />
+                                        </button>
+                                    )}
+                                </div>
+                            )}
+                            {!(sec.onToggle && sec.collapsed) && sec.items.map((it, ii) => {
                                 const Icon = getIcon(it.icon)
                                 return (
                                     <button key={ii}
@@ -2780,13 +2816,19 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
                                                 <Users size={13} strokeWidth={1.6} />
                                             </span>
                                         )}
+                                        {/* //// Neoffice: seen, never changed here (a calendar to read) //// */}
+                                        {exp && it.readOnly && (
+                                            <span className="nc-ctx-shared" title={it.readOnlyTitle} style={{ marginLeft: it.shared ? '6px' : 'auto', display: 'inline-flex', opacity: 0.7 }}>
+                                                <Eye size={13} strokeWidth={1.6} />
+                                            </span>
+                                        )}
                                         {/* //// Neoffice: per-item gear (calendar settings menu) //// */}
                                         {exp && it.onGear && (
                                             <span
                                                 role="button"
                                                 title={tr('Settings')}
                                                 className="nc-ctx-gear"
-                                                style={{ marginLeft: it.shared ? '6px' : 'auto', display: 'inline-flex', opacity: 0.55, cursor: 'pointer' }}
+                                                style={{ marginLeft: it.shared || it.readOnly ? '6px' : 'auto', display: 'inline-flex', opacity: 0.55, cursor: 'pointer' }}
                                                 onClick={(e) => { e.stopPropagation(); it.onGear!() }}
                                             >
                                                 <Settings size={14} strokeWidth={1.6} />

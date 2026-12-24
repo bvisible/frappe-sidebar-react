@@ -137,7 +137,7 @@ test('the row takes the icons it can draw, and a name given with the lucide- pre
 })
 
 test('the cockpit names what it draws of a lent navigation, and a page cannot change the list', () => {
-    assert.deepEqual([...pageNavFeatures], ['dock', 'search'])
+    assert.deepEqual([...pageNavFeatures], ['dock', 'search', 'sections'])
     assert.ok(Object.isFrozen(pageNavFeatures))
     // window.NeoCockpit is the desk bundle's exports (tsup globalName): the list must be one of them.
     const mount = readFileSync(new URL('../src/mount.tsx', import.meta.url), 'utf8')

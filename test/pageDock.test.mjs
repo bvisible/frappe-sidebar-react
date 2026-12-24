@@ -101,13 +101,24 @@ const FIXTURE = (cockpit, pageNav) => `
     const VIEWS = [['mail', 'Mail', 'mail'], ['calendar', 'Calendar', 'calendar'], ['people', 'People', 'users'], ['notes', 'Notes', 'sticky-note']]
     // A mailbox long enough for the navigation to scroll.
     const folders = Array.from({ length: 40 }, (_, i) => ({ label: 'Folder ' + i, icon: 'lucide-folder', onClick: () => {} }))
-    window.lend = ({ dock = false, search = false, route = '/app/neomail', active = 'mail', views = VIEWS, noApp = false, placeholder = 'Search the mail' } = {}) => setPageNav({
-        ...(noApp ? {} : { app: { name: 'mail', title: 'Mail' } }), route, nav: [{ label: 'ada@example.org', items: folders }],
+    window.lend = ({ dock = false, search = false, route = '/app/neomail', active = 'mail', views = VIEWS, noApp = false, placeholder = 'Search the mail', sections } = {}) => setPageNav({
+        ...(noApp ? {} : { app: { name: 'mail', title: 'Mail' } }), route, nav: sections || [{ label: 'ada@example.org', items: folders }],
         ...(dock ? { dock: views.map(([id, title, icon], i) => ({ id, title, icon, active: id === active, badge: i === 0 ? 3 : undefined,
             onClick: () => window.clicked.push(id) })) } : {}),
         ...(search ? { search: { ...(placeholder ? { placeholder } : {}), onQuery: (q) => window.heard.push(q) } } : {}),
     })
     window.giveBack = () => setPageNav(null)
+    // The calendars, as Suite lends them (24.12.2026): one gear at the head of « My calendars », and the dates of
+    // Neoffice under a title that folds them and says how many are shown.
+    window.lendCalendars = (collapsed, lists = 9) => window.lend({ route: '/app/neomail', sections: [
+        { label: 'My calendars', onGear: () => window.clicked.push('gear'), gearTitle: 'Calendar settings', items: [
+            { label: 'My events', color: '#2F7DE1', active: true, onClick: () => window.clicked.push('mine') },
+            { label: 'Management', color: '#5E3BDB', shared: true, sharedTitle: 'Shared with others', onClick: () => {} },
+            { label: 'Gmail', color: '#0AA145', readOnly: true, readOnlyTitle: 'Read only', onClick: () => window.clicked.push('gmail') },
+        ] },
+        { label: 'Dates of Neoffice', collapsed, count: '3 of ' + lists, onToggle: () => { window.clicked.push('fold'); window.lendCalendars(!collapsed, lists) },
+            items: Array.from({ length: lists }, (_, i) => ({ label: 'List ' + i, color: '#1F7F86', dim: i > 2, onClick: () => {} })) },
+    ] })
     createRoot(document.getElementById('root')).render(createElement(NeoCockpit, { env: 'desk', layout: 'sidebar', utilities: [] }))
     // The desk's own search, wired as frappe desk.js wires it: once, on the boxes it finds after the first render.
     const wire = () => {
@@ -554,5 +565,67 @@ test('375 px: the strip\'s search opens the drawer on the page\'s box, and a vie
         assert.deepEqual(await evaluate(`({ clicked: window.clicked, drawer: document.querySelectorAll('.nc-drawer.open').length })`),
             { clicked: ['calendar'], drawer: 0 })
         assert.equal(await tooltip(), null, 'and none left once the drawer has closed')
+    })
+})
+
+//// Neoffice — the head of a section a page lends (`sections`, 24.12.2026): it folds, counts and has one gear.
+const HEADS = `[...document.querySelectorAll('.nc-side.responsive .nc-ctx-sec')].map((sec) => ({
+    title: sec.querySelector('.nc-ctx-label')?.textContent, open: sec.querySelector('.nc-ctx-fold')?.getAttribute('aria-expanded') ?? null,
+    items: sec.querySelectorAll('.nc-navitem').length, gear: sec.querySelector('.nc-ctx-headgear')?.getAttribute('aria-label') ?? null }))`
+
+test('a section folds by its title, says how much it shows, and one gear leads to its settings', { timeout: 90_000 }, async () => {
+    await session({ width: 1280, height: 900 }, async ({ evaluate, painted, click, key }) => {
+        await evaluate('window.lendCalendars(false); true')
+        await painted()
+        assert.deepEqual(await evaluate(HEADS), [
+            { title: 'tr:My calendars', open: null, items: 3, gear: 'Calendar settings' },
+            { title: 'tr:Dates of Neoffice3 of 9', open: 'true', items: 9, gear: null },
+        ])
+        // the count and the gear stand where the marks of the rows do, at the right end, each on its title's line, whole
+        const line = await evaluate(`(() => {
+            const at = (e) => { const r = e.getBoundingClientRect(); return { left: r.left, right: r.right, mid: r.top + r.height / 2 } }
+            const eye = at(document.querySelector('.nc-ctx-shared[title="Read only"] svg')).right
+            const fold = document.querySelector('.nc-ctx-fold'), count = fold.querySelector('.nc-ctx-count'), gear = document.querySelector('.nc-ctx-headgear svg')
+            const first = document.querySelector('.nc-ctx-sec .nc-ctx-label .nl'), dates = fold.querySelector('.nl')
+            return { countAtTheEnd: Math.abs(eye - at(count).right) <= 2, sameLine: Math.abs(at(count).mid - at(dates).mid) < 3,
+                gearAtTheEnd: Math.abs(eye - at(gear).right) <= 2, gearOnTheTitle: Math.abs(at(gear).mid - at(first).mid) < 4,
+                whole: count.scrollWidth <= count.clientWidth + 1 && dates.scrollWidth <= dates.clientWidth }
+        })()`)
+        assert.deepEqual(line, { countAtTheEnd: true, sameLine: true, gearAtTheEnd: true, gearOnTheTitle: true, whole: true })
+
+        await click('.nc-side.responsive .nc-ctx-fold')
+        assert.deepEqual((await evaluate(HEADS))[1], { title: 'tr:Dates of Neoffice3 of 9', open: 'false', items: 0, gear: null })
+        await evaluate("document.querySelector('.nc-side.responsive .nc-ctx-fold').focus(); true")
+        await key(' ', 'Space', 32)
+        assert.equal((await evaluate(HEADS))[1].items, 9, 'the keyboard folds and unfolds too')
+
+        await click('.nc-side.responsive .nc-ctx-headgear')
+        assert.deepEqual(await evaluate('window.clicked'), ['fold', 'fold', 'gear'], 'the gear folds nothing')
+        assert.deepEqual(await evaluate("[...document.querySelectorAll('.nc-side.responsive .nc-ctx-shared')].map((e) => e.title)"), ['Shared with others', 'Read only'])
+    })
+})
+
+test('a folded section stays folded in the icons-only menu, and a section that says nothing of it is drawn as before', { timeout: 90_000 }, async () => {
+    await session({ width: 1280, height: 900, folded: true }, async ({ evaluate, painted }) => {
+        await evaluate('window.lendCalendars(true); true')
+        await painted()
+        assert.deepEqual(await evaluate(HEADS), [
+            { open: null, items: 3, gear: null }, { open: null, items: 0, gear: null },
+        ])
+    })
+    await session({ width: 1280, height: 900 }, async ({ evaluate, painted }) => {
+        await evaluate('window.lend(); true')
+        await painted()
+        assert.deepEqual(await evaluate(HEADS), [{ title: 'tr:ada@example.org', open: null, items: 40, gear: null }])
+    })
+})
+
+test('on a phone, the title that folds and the gear are as tall as a finger', { timeout: 90_000 }, async () => {
+    await session({ width: 390, height: 844, mobile: true }, async ({ evaluate, painted, click }) => {
+        await evaluate('window.lendCalendars(false); true')
+        await painted()
+        await click('.nc-mobilebar button')
+        const sizes = await evaluate(`['.nc-drawer .nc-ctx-fold', '.nc-drawer .nc-ctx-headgear'].map((s) => Math.round(document.querySelector(s)?.getBoundingClientRect().height || 0))`)
+        assert.ok(sizes.every((height) => height >= 44), JSON.stringify(sizes))
     })
 })

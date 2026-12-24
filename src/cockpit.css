@@ -808,6 +808,31 @@ html.neo-touch .nc-tasks-trigger, .nc-drawer .nc-tasks-trigger { min-height: 44p
   font-size: 10.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase;
   color: var(--nc-ink-mute); padding: 10px 12px 4px;
 }
+/* //// Neoffice — the head of a section a page lends (the calendars, 24.12.2026): its title, which folds it when the page
+   says how, how much of it is shown at the right end, and the one gear that leads to its settings. Two classes per rule:
+   the cockpit's button reset weighs one class and one element. */
+.nc-ctx-head { display: flex; align-items: center; }
+.nc-ctx-head .nc-ctx-label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; text-align: left; }
+.nc-ctx-head .nl { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nc-ctx-head .nc-ctx-fold { min-height: 32px; padding: 6px 12px 4px; border-radius: var(--nc-r-md); cursor: pointer; }
+.nc-ctx-head .nc-ctx-fold:hover { color: var(--nc-ink); }
+.nc-ctx-head .nc-caret {
+  width: 7px; height: 7px; margin: 0 3px 0 1px; flex-shrink: 0;
+  border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg); transition: transform .15s;
+}
+.nc-ctx-head .nc-ctx-fold.open .nc-caret { transform: rotate(45deg); }
+.nc-ctx-head .nc-ctx-count {
+  flex-shrink: 0; font-size: 11.5px; font-weight: 500; letter-spacing: 0; text-transform: none; font-variant-numeric: tabular-nums;
+}
+.nc-ctx-head .nc-ctx-headgear {
+  width: 32px; height: 32px; margin-right: 5px; flex-shrink: 0; display: grid; place-items: center;
+  border-radius: 10px; color: var(--nc-ink-mute); cursor: pointer;
+}
+.nc-ctx-head .nc-ctx-headgear:hover { background: var(--nc-surface); color: var(--nc-ink); }
+.nc-ctx-head .nc-ctx-fold:focus-visible, .nc-ctx-head .nc-ctx-headgear:focus-visible { outline: 2px solid var(--nc-accent); outline-offset: 1px; }
+.nc-drawer .nc-ctx-head .nc-ctx-fold { min-height: 44px; }
+.nc-drawer .nc-ctx-head .nc-ctx-headgear { width: 44px; height: 44px; }
 .nc-ctx-badge {
   margin-left: auto; min-width: 18px; height: 18px; padding: 0 5px;
   border-radius: 999px; background: var(--nc-deep); color: var(--nc-ink-soft);
