@@ -334,6 +334,24 @@ function linkOfNotice(link) {
   return typeof link === "string" && /^\/(?![/\\])/.test(link) ? link : "";
 }
 
+// src/messagingRow.ts
+var MESSAGING_PAGE = "/raven";
+function messagingOn({ host, embedded, apps, here }) {
+  if (host) return true;
+  return embedded && here !== "raven" && apps.some((app) => app.name === "raven");
+}
+function openMessaging(host, page, go) {
+  if (page.querySelector(".raven-chat-docked")) host();
+  else go(MESSAGING_PAGE);
+}
+function sumUnread(message) {
+  if (!Array.isArray(message)) return 0;
+  return message.reduce((sum, channel) => {
+    const said = Number(channel?.unread_count);
+    return sum + (Number.isFinite(said) && said > 0 ? said : 0);
+  }, 0);
+}
+
 // src/navLink.ts
 function plainClick(e) {
   return !e.defaultPrevented && (e.button ?? 0) === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
@@ -659,6 +677,20 @@ function useUnreadSynk(enabled) {
     return () => clearInterval(id);
   }, [enabled]);
   return count;
+}
+function useMessagingUnread(open) {
+  const [unread, setUnread] = (0, import_react.useState)(0);
+  (0, import_react.useEffect)(() => {
+    if (!open) return;
+    let shown = true;
+    api("raven.api.raven_message.get_unread_count_for_channels").then((res) => {
+      if (shown) setUnread(sumUnread(res));
+    });
+    return () => {
+      shown = false;
+    };
+  }, [open]);
+  return unread;
 }
 function SynkPanel({ tr: tr2, userInfo, onClose }) {
   const [channels, setChannels] = (0, import_react.useState)(null);
@@ -2780,6 +2812,18 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
     return Array.isArray(list) && list.length ? list : null;
   }, [boot]);
   const simpleChrome = isSimple && Boolean(simpleSpaces);
+  const messaging = messagingOn({ host: onSynk, embedded: spaPanels, apps: appTiles, here: tabApp });
+  const messagingUnread = useMessagingUnread(simpleChrome && messaging && userMenuOpen);
+  const pressMessaging = () => {
+    if (!onSynk) {
+      setOpenPanel("synk");
+      return;
+    }
+    setOpenPanel(null);
+    openMessaging(onSynk, document, (address) => {
+      window.location.href = address;
+    });
+  };
   const goSimpleSpace = (sp) => {
     setMobileOpen(false);
     const w = window;
@@ -4714,6 +4758,15 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
               /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { children: tr("Account settings") })
             ] }),
             userMenu.filter((it) => it.place === "apps").map(userMenuItem),
+            simpleChrome && messaging && /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("button", { className: "item", onClick: () => {
+              setUserMenuOpen(false);
+              setMobileOpen(false);
+              pressMessaging();
+            }, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_lucide_react2.MessagesSquare, { size: 16 }),
+              /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { children: tr("Business messaging") }),
+              messagingUnread > 0 && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "nc-um-count", "aria-label": tr("{0} waiting", [messagingUnread]), children: messagingUnread })
+            ] }),
             simpleChrome && sms.on && /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("button", { className: "item", onClick: () => {
               setUserMenuOpen(false);
               setMobileOpen(false);
@@ -4929,10 +4982,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
       {
         tr,
         sms,
-        onSynk: onSynk ? () => {
-          setOpenPanel(null);
-          onSynk();
-        } : spaPanels ? () => setOpenPanel("synk") : null,
+        onSynk: onSynk || spaPanels ? pressMessaging : null,
         onMail: () => setOpenPanel("mail"),
         onConfigure: () => {
           setOpenPanel(null);
