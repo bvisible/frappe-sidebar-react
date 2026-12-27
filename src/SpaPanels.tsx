@@ -19,6 +19,7 @@ import { cn } from './utils'
 import { watchApprovals, watchRow, readQueue, panelLines, metaLine, APPROVALS_PAGE, QUEUE_METHOD, type ApprovalQueue, type ApprovalsWatch } from './approvalRow'
 import { tasksDoor, readNow, loadDoor, pressRow, TASKS_EVENT, COUNTS_METHOD, type TasksDoor } from './taskRow' //// Neoffice — the row « Tasks »
 import { smsOn, readUnread, openSms, linkOfNotice, SMS_EVENT, UNREAD_METHOD } from './smsRow' //// Neoffice — the SMS conversations
+import { sumUnread } from './messagingRow' //// Neoffice — the business messaging, in the person's menu
 import { plainClick } from './navLink'
 import { deskPath } from './pageNav'
 // //// Neoffice — « Demander de l'aide » in the help panel (src/assistLoader.ts) ////
@@ -167,6 +168,18 @@ export function useUnreadSynk(enabled: boolean) {
         return () => clearInterval(id)
     }, [enabled])
     return count
+}
+
+//// Neoffice — the messages to read, for the entry of the person's menu (messagingRow.ts): asked as the menu opens, never on a timer
+export function useMessagingUnread(open: boolean): number {
+    const [unread, setUnread] = useState(0)
+    useEffect(() => {
+        if (!open) return
+        let shown = true
+        api<unknown>('raven.api.raven_message.get_unread_count_for_channels').then(res => { if (shown) setUnread(sumUnread(res)) })
+        return () => { shown = false }
+    }, [open])
+    return unread
 }
 
 export function SynkPanel({ tr, userInfo, onClose }: {

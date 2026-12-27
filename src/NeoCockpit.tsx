@@ -22,7 +22,7 @@ import {
     Circle, DollarSign, Edit, ExternalLink, Factory, FileCheck, FileText,
     Filter, FolderOpen, GalleryVerticalEnd, GitBranch, Globe, GraduationCap, HandCoins, Headphones, HelpCircle, Home, Inbox,
     Image, Landmark, Layers, LayoutGrid, LifeBuoy, ListChecks, ListOrdered, Mail, MapPin,
-    LayoutDashboard, LogIn, Maximize, Menu, MessageSquare, MessageSquareText, Minimize, MoreHorizontal, MoreVertical, Package, Phone, Route as RouteIcon,
+    LayoutDashboard, LogIn, Maximize, Menu, MessageSquare, MessageSquareText, MessagesSquare, Minimize, MoreHorizontal, MoreVertical, Package, Phone, Route as RouteIcon,
     PieChart, Plus, Receipt, RefreshCw, Rocket, Scale, Search, Settings, ShoppingBag,
     ScreenShare, Server, Repeat, Moon, Presentation, Archive, HardDrive, Network, AtSign, Send, Brain, MessageCircle,
     Camera, KeyRound, HeartPulse, PackagePlus, Signpost,
@@ -36,7 +36,8 @@ import { cn } from './utils'
 import { NeoLogo } from './NeoLogo'
 import { NotificationsPanel, SynkPanel, HelpPanel, MailMenu, MailPanel, FavoritesPanel, EventsPanel, useDayEvents, useDayReminders, fetchFavorites, apiPost, useUnreadNotifications, useUnreadSynk, type CockpitFavorite } from './SpaPanels'
 //// Neoffice — the menu's row « To validate » (neoffice-maintenance#4082, src/approvalRow.ts): what waits for the reader's yes
-import { ApprovalsPanel, useApprovals, useSms, useTasks } from './SpaPanels'
+import { ApprovalsPanel, useApprovals, useMessagingUnread, useSms, useTasks } from './SpaPanels'
+import { messagingOn, openMessaging } from './messagingRow'
 import { rowShown, badgeText, giveFocusBack } from './approvalRow'
 //// Neoffice — the ledger of refused polls (src/refusedPolls.ts, maintenance#1424)
 import { isRefusal, refusedPolls } from './refusedPolls'
@@ -1442,6 +1443,14 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
     //// Neoffice — the approved board « Mode simple » (03.10): in Simple mode the clock, the row of icons and the
     //// application picker disappear - all of it comes back with one click, at the foot of the sidebar (maintenance#1115).
     const simpleChrome = isSimple && Boolean(simpleSpaces)
+    //// Neoffice — the business messaging (messagingRow.ts): in « Messages », and in the person's menu in Simple mode, which has none
+    const messaging = messagingOn({ host: onSynk, embedded: spaPanels, apps: appTiles, here: tabApp })
+    const messagingUnread = useMessagingUnread(simpleChrome && messaging && userMenuOpen)
+    const pressMessaging = () => {
+        if (!onSynk) { setOpenPanel('synk'); return }
+        setOpenPanel(null)
+        openMessaging(onSynk, document, (address) => { window.location.href = address })
+    }
     //// A space of Simple mode opens on its first essential tab, the way its tab bar does (neoffice_theme
     //// workspace_tabs.js); its route is the way in when the page cannot.
     const goSimpleSpace = (sp: SimpleSpace) => {
@@ -3300,6 +3309,11 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
                             {/* //// Neoffice — an app's own page for the person (« My mail »: their mailboxes and their signature), as the
                                 boot names it (userMenu.ts); its count, in the signal pill of the counts, says what waits for them. */}
                             {userMenu.filter((it) => it.place === 'apps').map(userMenuItem)}
+                            {/* //// Neoffice — Simple mode has no « Messages »: the business messaging is here (messagingRow.ts) */}
+                            {simpleChrome && messaging && <button className="item" onClick={() => { setUserMenuOpen(false); setMobileOpen(false); pressMessaging() }}>
+                                <MessagesSquare size={16} /><span>{tr('Business messaging')}</span>
+                                {messagingUnread > 0 && <span className="nc-um-count" aria-label={tr('{0} waiting', [messagingUnread])}>{messagingUnread}</span>}
+                            </button>}
                             {/* //// Neoffice — Simple mode has no « Messages »: the SMS conversations are here (neoffice-maintenance#4282) */}
                             {simpleChrome && sms.on && <button className="item" onClick={() => { setUserMenuOpen(false); setMobileOpen(false); sms.press() }}>
                                 <MessageSquareText size={16} /><span>{tr('SMS')}</span>
@@ -3458,8 +3472,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
             {openPanel === 'help' && <HelpPanel tr={tr} wikiUrl={wikiUrl} onClose={() => setOpenPanel(null)} />}
             {openPanel === 'mailmenu' && (
                 <MailMenu tr={tr} sms={sms}
-                    onSynk={onSynk ? () => { setOpenPanel(null); onSynk() }
-                        : (spaPanels ? () => setOpenPanel('synk') : null)}
+                    onSynk={onSynk || spaPanels ? pressMessaging : null}
                     onMail={() => setOpenPanel('mail')}
                     onConfigure={() => { setOpenPanel(null); navigate('/app/webmail') }}
                     onClose={() => setOpenPanel(null)} />
