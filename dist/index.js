@@ -336,6 +336,10 @@ function linkOfNotice(link) {
 
 // src/messagingRow.ts
 var MESSAGING_PAGE = "/raven";
+function hasMessaging(boot) {
+  const roles = boot?.user?.roles;
+  return Array.isArray(roles) && roles.includes("Raven User");
+}
 function messagingOn({ host, embedded, apps, here }) {
   if (host) return true;
   return embedded && here !== "raven" && apps.some((app) => app.name === "raven");
@@ -2122,7 +2126,8 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
   const { events, todayCount } = useDayEvents();
   const { reminders } = useDayReminders();
   const dateLocale = boot?.lang || (typeof navigator !== "undefined" ? navigator.language : "fr") || "fr";
-  const spaSynkCount = useUnreadSynk(spaPanels && !onSynk);
+  const lightMessaging = spaPanels && !onSynk && hasMessaging(boot);
+  const spaSynkCount = useUnreadSynk(lightMessaging);
   const spaNotifCount = useUnreadNotifications(spaPanels && !onBell);
   const wikiUrl = boot?.neoffice_wiki_url || "https://neoservice.neoffice.me/wiki";
   const accountUrl = boot?.neoffice_account_url || "https://compte.neoffice.ch/";
@@ -4982,7 +4987,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
       {
         tr,
         sms,
-        onSynk: onSynk || spaPanels ? pressMessaging : null,
+        onSynk: onSynk || lightMessaging ? pressMessaging : null,
         onMail: () => setOpenPanel("mail"),
         onConfigure: () => {
           setOpenPanel(null);
