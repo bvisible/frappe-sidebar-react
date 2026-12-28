@@ -9,6 +9,14 @@
 /** The messaging's own page, for a page with no docked chat to wake. */
 export const MESSAGING_PAGE = '/raven'
 
+/** Whether the server reads this person's messages to them: its own rule, the role (raven_message.py, `only_for("Raven User")`), as
+ *  the page's boot says it. Not the applications of the menu: a person may have taken the messaging out of theirs and still have it.
+ *  Without a boot (a visitor, a customer of the portal), nobody has it. */
+export function hasMessaging(boot: { user?: unknown } | undefined): boolean {
+    const roles = (boot?.user as { roles?: unknown } | undefined)?.roles
+    return Array.isArray(roles) && roles.includes('Raven User')
+}
+
 /** Whether this person has the messaging here. In the messaging itself the entry would lead nowhere. */
 export function messagingOn({ host, embedded, apps, here }: {
     host?: () => void

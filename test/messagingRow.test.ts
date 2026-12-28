@@ -5,7 +5,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { MESSAGING_PAGE, messagingOn, openMessaging, sumUnread } from '../src/messagingRow.ts'
+import { MESSAGING_PAGE, hasMessaging, messagingOn, openMessaging, sumUnread } from '../src/messagingRow.ts'
 
 const RAVEN = [{ name: 'drive' }, { name: 'raven' }]
 
@@ -46,4 +46,21 @@ test('the account menu has it in Simple mode only, asks for the number when it o
     const hook = panels.slice(panels.indexOf('export function useMessagingUnread'))
     assert.match(hook, /if \(!open\) return\n/)
     assert.doesNotMatch(hook.slice(0, hook.indexOf('\n}\n')), /setInterval/)
+})
+
+// Every page of an application asked the server for the messages of whoever read it, every one of them refused (403) to an account
+// without the messaging: 36 of the 73 desk accounts of our own instance (28.12.2026), and « Messages » offered them the messaging too.
+test('who has the messaging is the server\'s rule: the role, wherever the page says the roles', () => {
+    assert.equal(hasMessaging({ user: { roles: ['Sales User', 'Raven User'] } }), true)
+    assert.equal(hasMessaging({ user: { roles: ['Sales User', 'Commera Admin'] } }), false)
+    // a customer of the portal, a visitor, a page with no boot: nothing says the messaging is theirs
+    for (const boot of [undefined, {}, { user: undefined }, { user: 'someone@example.com' }, { user: {} }, { user: { roles: 'Raven User' } }]) assert.equal(hasMessaging(boot), false)
+})
+
+test('in an application the messages are asked for, and the messaging offered in « Messages », to who has it only', () => {
+    const cockpit = readFileSync(new URL('../src/NeoCockpit.tsx', import.meta.url), 'utf8')
+    // ok() and not match(): a failure of the latter prints the whole source file
+    assert.ok(/const lightMessaging = spaPanels && !onSynk && hasMessaging\(boot\)/.test(cockpit), 'one condition for both')
+    assert.ok(/useUnreadSynk\(lightMessaging\)/.test(cockpit), 'nothing is asked for who has no messaging')
+    assert.ok(/onSynk=\{onSynk \|\| lightMessaging \? pressMessaging : null\}/.test(cockpit), 'nor is it offered to them')
 })

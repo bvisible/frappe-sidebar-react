@@ -37,7 +37,7 @@ import { NeoLogo } from './NeoLogo'
 import { NotificationsPanel, SynkPanel, HelpPanel, MailMenu, MailPanel, FavoritesPanel, EventsPanel, useDayEvents, useDayReminders, fetchFavorites, apiPost, useUnreadNotifications, useUnreadSynk, type CockpitFavorite } from './SpaPanels'
 //// Neoffice — the menu's row « To validate » (neoffice-maintenance#4082, src/approvalRow.ts): what waits for the reader's yes
 import { ApprovalsPanel, useApprovals, useMessagingUnread, useSms, useTasks } from './SpaPanels'
-import { messagingOn, openMessaging } from './messagingRow'
+import { hasMessaging, messagingOn, openMessaging } from './messagingRow'
 import { rowShown, badgeText, giveFocusBack } from './approvalRow'
 //// Neoffice — the ledger of refused polls (src/refusedPolls.ts, maintenance#1424)
 import { isRefusal, refusedPolls } from './refusedPolls'
@@ -533,7 +533,10 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
     const { reminders } = useDayReminders()
     const dateLocale = (boot as { lang?: string } | undefined)?.lang
         || (typeof navigator !== 'undefined' ? navigator.language : 'fr') || 'fr'
-    const spaSynkCount = useUnreadSynk(spaPanels && !onSynk)
+    //// Neoffice — the light messaging of an application is for who has the messaging (messagingRow.ts). It was asked for and offered to
+    //// everybody: refused by the server on every page for an account without it, and an entry of « Messages » opening an empty panel.
+    const lightMessaging = spaPanels && !onSynk && hasMessaging(boot)
+    const spaSynkCount = useUnreadSynk(lightMessaging)
     const spaNotifCount = useUnreadNotifications(spaPanels && !onBell)
     const wikiUrl = (boot as { neoffice_wiki_url?: string } | undefined)?.neoffice_wiki_url
         || 'https://neoservice.neoffice.me/wiki'
@@ -3472,7 +3475,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
             {openPanel === 'help' && <HelpPanel tr={tr} wikiUrl={wikiUrl} onClose={() => setOpenPanel(null)} />}
             {openPanel === 'mailmenu' && (
                 <MailMenu tr={tr} sms={sms}
-                    onSynk={onSynk || spaPanels ? pressMessaging : null}
+                    onSynk={onSynk || lightMessaging ? pressMessaging : null}
                     onMail={() => setOpenPanel('mail')}
                     onConfigure={() => { setOpenPanel(null); navigate('/app/webmail') }}
                     onClose={() => setOpenPanel(null)} />
