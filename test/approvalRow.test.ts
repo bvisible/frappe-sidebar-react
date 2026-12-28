@@ -295,7 +295,7 @@ test('the menu draws the row only through the rule, above the favourites, and th
     assert.ok(has(cockpit, /useApprovals\(\)/), 'the cockpit reads the queue through the hook')
     assert.ok(has(cockpit, /rowShown\(approvals\) && \(/), 'the row is drawn under rowShown')
     assert.equal(cockpit.split('nc-approvals-trigger').length - 1, 1, 'one row')
-    assert.ok(cockpit.indexOf('nc-approvals-trigger') < cockpit.indexOf("cn('nc-fav-trigger', openPanel === 'favorites'"), 'it stands above the favourites')
+    assert.ok(cockpit.indexOf('nc-approvals-trigger') < cockpit.indexOf("cn('nc-navitem', 'nc-fav-trigger', openPanel === 'favorites'"), 'it stands above the favourites')
     assert.ok(has(cockpit, /openPanel === 'approvals' && rowShown\(approvals\)/), 'the panel follows the row')
     assert.ok(has(cockpit, /<ApprovalsPanel /), 'the panel is the one of SpaPanels.tsx')
 })
@@ -332,9 +332,9 @@ test('the texts are the cockpit\'s translated ones, in English, and the ones the
     assert.ok(has(pure, /tr\('Prepared by Nora'\)/))
 })
 
-test('the look: the favourites\' row, with a clay count, and the number stays visible on the folded rail', () => {
-    assert.ok(has(css, /\.nc-approvals-trigger \.fc \{/), 'the count of the unfolded row')
-    assert.ok(has(css, /\.nc-side\.collapsed \.nc-approvals-trigger \.fc \{/), 'the badge of the folded rail')
+test('the look: an entry of the menu like the spaces under it, with a clay count, and the number stays visible on the folded rail', () => {
+    assert.ok(has(css, /^\.nc-rows \.nc-approvals-trigger \.fc \{ background: #c2723f;/m), 'the count of the unfolded row')
+    assert.ok(has(css, /^\.nc-side\.collapsed \.nc-rows \.nc-navitem \.fc \{/m), 'the badge of the folded rail')
     assert.ok(has(css, /^\/\* \/\/\/\/ Neoffice — .*To validate/m), 'the rules carry the fork marker and its reason')
 })
 
@@ -368,7 +368,7 @@ test('on a desktop with a mouse the row does not grow: outside touch and the dra
 })
 
 test('the folded rail\'s badge follows the icon when the row grows under a finger', () => {
-    assert.ok(has(css, /\.nc-side\.collapsed \.nc-approvals-trigger \.fc \{[^}]*top: calc\(50% - 15px\)/), 'the badge sits by the row\'s middle, not by its top edge')
+    assert.ok(has(css, /\.nc-side\.collapsed \.nc-rows \.nc-navitem \.fc \{[^}]*top: calc\(50% - 17px\)/), 'the badge sits by the row\'s middle, not by its top edge')
 })
 
 // the marker `//// Neoffice` on the line of an edit of existing code, or on one of the lines just above it

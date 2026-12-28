@@ -591,11 +591,10 @@
   .nc-tablist .nc-subitem { min-height: 44px; }
   .nc-caret-btn { width: 44px; min-height: 44px; }
   .nc-tabbed > .nc-navitem { padding-right: 46px; min-height: 44px; }
-  /* //// Neoffice — the menu's row « To validate » (approvalRow.ts) under a finger: 44 px like the rows around it. It reuses the
-     favourites' row, 35 px (34 in the panel menu, `.nc-railpanel .nc-fav-trigger`); `min-height` beats that `height`. On a
-     desktop with a mouse the row stays what the favourites' row is; the phone drawer has its own rule just below. */
+  /* //// Neoffice — the menu's row « To validate » (approvalRow.ts) under a finger: 44 px like the rows around it (34 px with a mouse in
+     the panel menu, `.nc-railpanel .nc-navitem`); `min-height` beats that `height`. The phone drawer has its own rule just below. */
   .nc-approvals-trigger { min-height: 44px; }
-  .nc-tasks-trigger { min-height: 44px; } /* //// Neoffice — « Tasks » (taskRow.ts), the row under it */
+  .nc-tasks-trigger, .nc-fav-trigger { min-height: 44px; } /* //// Neoffice — « Tasks » (taskRow.ts) and the favourites, the rows under it */
 }
 html.neo-touch .nc-tablist .nc-subitem { min-height: 44px; }
 html.neo-touch .nc-caret-btn { width: 44px; min-height: 44px; }
@@ -606,6 +605,7 @@ html.neo-touch .nc-approvals-trigger { min-height: 44px; }
    a mouse too. The desktop menu keeps the touch rules above. */
 .nc-drawer .nc-approvals-trigger { min-height: 44px; }
 html.neo-touch .nc-tasks-trigger, .nc-drawer .nc-tasks-trigger { min-height: 44px; } /* //// Neoffice — « Tasks » (taskRow.ts) */
+html.neo-touch .nc-fav-trigger, .nc-drawer .nc-fav-trigger { min-height: 44px; }
 
 /* ---- footer: user ---- */
 .nc-foot { margin-top: auto; padding-top: 8px; }
@@ -1067,49 +1067,44 @@ html.neo-touch .nc-tasks-trigger, .nc-drawer .nc-tasks-trigger { min-height: 44p
 .nc-tooltip .tt { font-weight: 600; white-space: normal; } /* //// Neoffice — a long tip wraps in its box, cut before (« Le dock est plein : six applications au… », maintenance#3145) */
 .nc-tooltip .ts { font-size: 11px; font-weight: 400; opacity: .75; white-space: normal; }
 
-/* ---- favorites trigger (under the search bar) ---- */
-.nc-fav-trigger {
-  display: flex; align-items: center; gap: 9px;
-  margin: 6px 6px 0; padding: 8px 11px;
-  border: none; border-radius: 11px;
-  background: transparent; color: var(--nc-ink-soft);
-  font-size: 13px; font-weight: 600; font-family: inherit;
-  cursor: pointer; flex-shrink: 0; width: calc(100% - 12px);
-}
-.nc-fav-trigger:hover { background: var(--nc-surface); color: var(--nc-ink); }
-.nc-fav-trigger.active { background: var(--nc-accent-tint); color: var(--nc-accent-deep); }
-.nc-fav-trigger .fi { display: grid; place-items: center; color: #d9a13c; }
-.nc-fav-trigger .fl { flex: 1; text-align: left; }
-.nc-fav-trigger .fc {
-  min-width: 19px; height: 19px; padding: 0 5px;
+/* ---- the rows above the spaces: « To validate », « Tasks », the favourites ---- */
+/* //// Neoffice — entries of the menu (.nc-navitem) like those under them: their width, height, edges and hover are the spaces' own (Jérémy,
+   28.12.2026: « Tasks » was narrower than the rest; the three had a shape of their own, 12 px less wide, with their icon 4 px further in).
+   What is theirs is the number at the right, `.fc`, and the lit state of the favourites. */
+.nc-rows { display: flex; flex-direction: column; gap: 3px; flex-shrink: 0; margin-top: 6px; }
+.nc-side.expanded .nc-rows { padding-right: var(--nc-nav-bar, 0px); } /* MenuList (NeoCockpit.tsx) says the width of the bar the spaces scroll with */
+.nc-railpanel .nc-rows { gap: 2px; }
+/* buttons: the cockpit's reset (`.neocockpit button { border: 0 }`) took the 1 px the spaces' links have, and their icon stood 1 px off */
+.neocockpit .nc-rows .nc-navitem { border: 1px solid transparent; }
+.neocockpit .nc-rows .nc-navitem.active { border-color: var(--nc-line); }
+.nc-side.collapsed .nc-rows { align-items: center; }
+.nc-rows .nc-navitem .fc {
+  flex-shrink: 0; min-width: 20px; height: 20px; padding: 0 6px;
   border-radius: 999px; background: var(--nc-deep); color: var(--nc-ink-soft);
-  font-size: 10.5px; font-weight: 700; line-height: 19px; text-align: center;
+  font-size: 11px; font-weight: 700; line-height: 20px; text-align: center; font-variant-numeric: tabular-nums;
 }
-.nc-side.collapsed .nc-fav-trigger { width: 38px; justify-content: center; padding: 8px 0; margin: 6px auto 0; }
-/* //// Neoffice — the menu's row « To validate » (neoffice-maintenance#4082, approvalRow.ts): the favourites' row (same height, same
-   hover, same lit state), above it, with the clay pill of the counts that are news (.nc-space-count, .nc-ctx-badge.accent) instead
-   of the grey one: something waits for the reader's yes. Its icon is the theme's Streamline check, which keeps its own two colours
-   (the favourites' star takes its colour from .fi); the image is 18 px like the menu's other icons, in the 16 px box the star has, so
-   that both rows are as high as each other. Folded rail: the number rides the icon's top right corner, ringed in the colour
-   of the page so that it reads over the row's own hover; it stands by the middle of the row, so that it stays on the icon when the row
-   grows to 44 px under a finger (the same 1 px from the top at 32). */
-.nc-approvals-trigger .fi { color: inherit; position: relative; width: 16px; height: 16px; }
-.nc-approvals-trigger .fi img { display: block; width: 18px; height: 18px; margin: -1px; object-fit: contain; }
-.nc-approvals-trigger .fc { background: #c2723f; color: #fff; font-variant-numeric: tabular-nums; }
-.nc-side.collapsed .nc-approvals-trigger { position: relative; }
-.nc-side.collapsed .nc-approvals-trigger .fc {
-  position: absolute; top: calc(50% - 15px); right: 0; min-width: 15px; height: 15px; padding: 0 4px;
+.nc-side.collapsed .nc-rows .nc-navitem .fc {
+  position: absolute; top: calc(50% - 17px); right: 6px; min-width: 15px; height: 15px; padding: 0 4px;
   font-size: 9.5px; line-height: 15px; box-shadow: 0 0 0 2px var(--nc-page);
 }
-/* //// Neoffice — « Tasks » (taskRow.ts), under it: the same row, icon, number and heights. */
-.nc-tasks-trigger { position: relative; }
-.nc-tasks-trigger .fi { color: inherit; width: 16px; height: 16px; }
-.nc-tasks-trigger .fi img { display: block; width: 18px; height: 18px; margin: -1px; object-fit: contain; }
-.nc-tasks-trigger .fc { background: #c2723f; color: #fff; font-variant-numeric: tabular-nums; }
-.nc-side.collapsed .nc-tasks-trigger .fc {
-  position: absolute; top: calc(50% - 15px); right: 0; min-width: 15px; height: 15px; padding: 0 4px;
-  font-size: 9.5px; line-height: 15px; box-shadow: 0 0 0 2px var(--nc-page);
+.nc-rows .ni img { display: block; width: 18px; height: 18px; object-fit: contain; }
+.nc-fav-trigger .ni, .nc-fav-trigger:hover .ni, .nc-fav-trigger.active .ni { color: #d9a13c; }
+/* //// Neoffice — « To validate » (neoffice-maintenance#4082, approvalRow.ts): the clay pill of the counts that are news (.nc-space-count,
+   .nc-ctx-badge.accent) instead of the grey one: something waits for the reader's yes. */
+.nc-rows .nc-approvals-trigger .fc { background: #c2723f; color: #fff; }
+/* //// Neoffice — « Tasks » (taskRow.ts): grey, all of it can wait; clay, something is new or for today; red, something is late or marked important. */
+.nc-rows .nc-tasks-trigger[data-tone="news"] .fc { background: #c2723f; color: #fff; }
+.nc-rows .nc-tasks-trigger[data-tone="urgent"] .fc { background: #c2410c; color: #fff; }
+/* how many of them, in words before the number; when the menu is too narrow for both, the second one goes under the edge of the line */
+.nc-tasks-trigger .nl { flex: 0 0 auto; }
+.nc-row-says {
+  flex: 1 1 0; min-width: 0; height: 18px; overflow: hidden;
+  display: flex; flex-wrap: wrap; justify-content: flex-end; column-gap: 8px;
+  font-size: 11.5px; font-weight: 600; line-height: 18px; white-space: nowrap; color: var(--nc-ink-mute);
 }
+.nc-row-says .urgent { color: #c2410c; }
+[data-theme="dark"] .nc-row-says .urgent { color: #ff9a6b; }
+.nc-tasks-trigger .fc { margin-left: auto; }
 /* //// Neoffice — the panel of that row: a line is a link with its amount at the right, in the figures' own width. Who asked and since
    when wraps instead of being cut: on a phone (the panel is 280 px wide there) the time was the part that fell off. */
 .nc-approvals-panel .row .m { white-space: normal; }
@@ -1264,7 +1259,6 @@ html.neo-touch .nc-approvals-panel .row { min-height: 44px; }
 .nc-railpanel .nc-nav { gap: 2px; }
 .nc-railpanel .nc-navitem { height: 34px; gap: 9px; padding: 0 7px; border-radius: 10px; font-size: 13.5px; }
 .nc-railpanel .nc-nav-sep { margin: 4px 9px; }
-.nc-railpanel .nc-fav-trigger { height: 34px; margin-bottom: 2px; }
 .nc-railpanel .nc-sub { padding-left: 32px; }
 .nc-railpanel .nc-sub::before { left: 18px; }
 .nc-railpanel .nc-ctx-footer { margin-top: 6px; }

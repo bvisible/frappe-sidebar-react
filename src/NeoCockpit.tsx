@@ -37,6 +37,7 @@ import { NeoLogo } from './NeoLogo'
 import { NotificationsPanel, SynkPanel, HelpPanel, MailMenu, MailPanel, FavoritesPanel, EventsPanel, useDayEvents, useDayReminders, fetchFavorites, apiPost, useUnreadNotifications, useUnreadSynk, type CockpitFavorite } from './SpaPanels'
 //// Neoffice — the menu's row « To validate » (neoffice-maintenance#4082, src/approvalRow.ts): what waits for the reader's yes
 import { ApprovalsPanel, useApprovals, useMessagingUnread, useSms, useTasks } from './SpaPanels'
+import { rowTip, rowWords, toneOf } from './taskRow' //// Neoffice — the row « Tasks »
 import { hasMessaging, messagingOn, openMessaging } from './messagingRow'
 import { rowShown, badgeText, giveFocusBack } from './approvalRow'
 //// Neoffice — the ledger of refused polls (src/refusedPolls.ts, maintenance#1424)
@@ -447,6 +448,21 @@ const decodePath = (path: string) => {
 const pagePath = () => decodePath(deskPath(location.pathname, deskRouter()))
 const currentPath = () => pagePath() + location.hash
 
+//// Neoffice — the list of the spaces, the part of the menu that scrolls. Where a scrollbar takes its place (Windows, or a Mac set to always
+//// show it), its entries lose that width and the rows above them (`.nc-rows`) did not: it is said to them, so all stay as wide as each other.
+//// Told by the browser when the bar comes or goes, never on a timer.
+function MenuList({ children }: { children: ReactNode }) {
+    const list = useRef<HTMLElement>(null)
+    useEffect(() => {
+        const nav = list.current
+        if (!nav || typeof ResizeObserver === 'undefined') return
+        const seen = new ResizeObserver(() => nav.parentElement?.style.setProperty('--nc-nav-bar', `${nav.offsetWidth - nav.clientWidth}px`))
+        seen.observe(nav)
+        return () => seen.disconnect()
+    }, [])
+    return <nav ref={list} className="nc-nav" style={{ marginTop: 4 }}>{children}</nav>
+}
+
 function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, onBell, onSynk, onHelp, defaultApp, surfaceApp, tabApp, utilities, contextNav, contextFooter, onSearch, searchKbd, children, layout = 'shell', className }: NeoCockpitProps = {}) {
     const env = envProp ?? detectEnv()
     const boot = (typeof window !== 'undefined' ? (window as unknown as FrappeWin).frappe?.boot : undefined)
@@ -512,8 +528,10 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
     //// theme says an approval changed (approvalRow.ts). The row above the favourites shows it only while something waits.
     //// Neoffice — and read again when the page is shown again, when the window gets the focus and when the panel is opened (SpaPanels.tsx `useApprovals`)
     const { queue: approvals, reread: rereadApprovals } = useApprovals()
-    //// Neoffice — the row « Tasks » (taskRow.ts): the way to the drawer of the tasks between colleagues, with what calls now
+    //// Neoffice — the row « Tasks » (taskRow.ts): the way to the drawer of the tasks between colleagues, with how many wait, the new and the urgent ones
     const tasks = useTasks()
+    const taskWords = rowWords(tasks.counts, tr)
+    const taskTip = rowTip(tasks.counts, tr)
     //// Neoffice — the SMS conversations (smsRow.ts): in « Messages », and in the person's menu in Simple mode, which has no « Messages »
     const sms = useSms(homeUrl)
     // SPA companion panels (notifications / synk / help): the desk provides
@@ -2656,11 +2674,15 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
                 {/* //// Neoffice — the menu's variant C (21.10): unfolded, the favourites, the navigation and the application's
                     storage card go in the panel beside the applications' rail; otherwise they stay where they were. */}
                 {(() => { const navBlock = (<>
-                {/* //// Neoffice — « To validate » (neoffice-maintenance#4082): the favourites' row, above them, only while something waits
+                {/* //// Neoffice — the rows above the spaces are entries of the menu like those under them: same width, same height, same edges
+                    (Jérémy, 28.12.2026: « Tasks » was narrower than the others, it had the shape of the favourites' button). */}
+                {(rowShown(approvals) || tasks.on || favorites.length > 0) && (
+                <div className="nc-rows">
+                {/* //// Neoffice — « To validate » (neoffice-maintenance#4082): above the favourites, only while something waits
                     for the reader's yes. Folded: the icon and its number; unfolded: the word and its number. It opens the first three
                     lines and « See all » (ApprovalsPanel, SpaPanels.tsx). No row, no listener and no request while the boot has no flag. */}
                 {rowShown(approvals) && (
-                    <button className={cn('nc-fav-trigger', 'nc-approvals-trigger', openPanel === 'approvals' && 'active')}
+                    <button className={cn('nc-navitem', 'nc-approvals-trigger', openPanel === 'approvals' && 'active')}
                         {...(!exp ? tipProps(tr('To validate')) : {})}
                         title={exp ? tr('To validate') : undefined}
                         aria-label={`${tr('To validate')} (${approvals ? approvals.count : 0})`}
@@ -2668,42 +2690,46 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
                         //// the phone's drawer (z-index above the panels) would hide the panel it opens: it is put away as the panel comes
                         //// the row used is kept for the focus Escape gives back, and not the drawer's copy: it is off screen once the drawer is put away
                         onClick={(e) => { approvalsRowRef.current = forceExpanded ? null : e.currentTarget; setOpenPanel(p => p === 'approvals' ? null : 'approvals'); if (forceExpanded) setMobileOpen(false) }}>
-                        <span className="fi"><ThemeIcon name="check-circle" size={18} fallback={<FileCheck size={16} strokeWidth={1.7} />} /></span>
-                        {exp && <span className="fl">{tr('To validate')}</span>}
+                        <span className="ni"><ThemeIcon name="check-circle" size={18} fallback={<FileCheck size={16} strokeWidth={1.7} />} /></span>
+                        {exp && <span className="nl">{tr('To validate')}</span>}
                         <span className="fc">{badgeText(approvals ? approvals.count : 0)}</span>
                     </button>
                 )}
 
-                {/* //// Neoffice — « Tasks » (taskRow.ts), the same row: the drawer of the tasks between colleagues comes beside the page.
-                    Always there for an account that has tasks, its number only when something calls today. */}
+                {/* //// Neoffice — « Tasks » (taskRow.ts), under it: the drawer of the tasks between colleagues comes beside the page.
+                    Always there for an account that has tasks. Its number is all that waits, its colour says whether something is new or
+                    urgent, and the words beside it how many; the tip has the whole of it. */}
                 {tasks.on && (
-                    <button className="nc-fav-trigger nc-tasks-trigger"
-                        {...(!exp ? tipProps(tr('Tasks')) : {})}
-                        title={exp ? `${tr('Tasks')} ${isMac ? '⌥K' : 'Alt+K'}` : undefined}
-                        aria-label={tasks.now ? `${tr('Tasks')} (${tasks.now})` : tr('Tasks')}
+                    <button className="nc-navitem nc-tasks-trigger" data-tone={toneOf(tasks.counts)}
+                        {...(!exp ? tipProps(tr('Tasks'), taskTip) : {})}
+                        title={exp ? `${taskTip} (${isMac ? '⌥K' : 'Alt+K'})` : undefined}
+                        aria-label={`${tr('Tasks')}: ${taskTip}`}
                         onClick={() => { tasks.press(); if (forceExpanded) setMobileOpen(false) }}>
-                        <span className="fi"><ThemeIcon name="checklist" size={18} fallback={<ListChecks size={16} strokeWidth={1.7} />} /></span>
-                        {exp && <span className="fl">{tr('Tasks')}</span>}
-                        {tasks.now > 0 && <span className="fc">{badgeText(tasks.now)}</span>}
+                        <span className="ni"><ThemeIcon name="checklist" size={18} fallback={<ListChecks size={16} strokeWidth={1.7} />} /></span>
+                        {exp && <span className="nl">{tr('Tasks')}</span>}
+                        {exp && taskWords.length > 0 && <span className="nc-row-says">{taskWords.map(one => <span key={one.tone} className={one.tone}>{one.text}</span>)}</span>}
+                        {tasks.counts.waiting > 0 && <span className="fc">{badgeText(tasks.counts.waiting)}</span>}
                     </button>
                 )}
 
                 {/* favorites — only appears once the user starred something */}
                 {favorites.length > 0 && (
-                    <button className={cn('nc-fav-trigger', openPanel === 'favorites' && 'active')}
+                    <button className={cn('nc-navitem', 'nc-fav-trigger', openPanel === 'favorites' && 'active')}
                         {...(!exp ? tipProps(tr('Favorites')) : {})}
                         title={exp ? tr('Favorites') : undefined}
                         onClick={() => setOpenPanel(p => p === 'favorites' ? null : 'favorites')}>
-                        <span className="fi"><Star size={16} strokeWidth={1.7} /></span>
-                        {exp && <span className="fl">{tr('Favorites')}</span>}
+                        <span className="ni"><Star size={16} strokeWidth={1.7} /></span>
+                        {exp && <span className="nl">{tr('Favorites')}</span>}
                         {exp && <span className="fc">{favorites.length}</span>}
                     </button>
+                )}
+                </div>
                 )}
 
                 {/* navigation (workspaces, read-only — ADR-007).
                     Standalone surfaces: when their own module is selected the
                     nav renders contextNav (the app's native items). */}
-                <nav className="nc-nav" style={{ marginTop: 4 }}>
+                <MenuList>
                     {/* //// My space: the home page as the reader's own board of widgets
                         (neoffice_theme my_space.py, which puts its route and icon in the boot),
                         first in the sidebar for the desk's users. Not in simplified mode, left
@@ -3022,7 +3048,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
                             </button>
                         )
                     })}
-                </nav>
+                </MenuList>
 
                 {/* surface meta block (e.g. Drive storage) above the collapse line */}
                 {navFooter && exp && (

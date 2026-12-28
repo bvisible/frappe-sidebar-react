@@ -17,7 +17,7 @@ import { ExternalLink, MessageSquareText, Search, SquarePen, CalendarDays, Calen
 import { cn } from './utils'
 //// Neoffice — the menu's row « To validate » (src/approvalRow.ts, neoffice-maintenance#4082) ////
 import { watchApprovals, watchRow, readQueue, panelLines, metaLine, APPROVALS_PAGE, QUEUE_METHOD, type ApprovalQueue, type ApprovalsWatch } from './approvalRow'
-import { tasksDoor, readNow, loadDoor, pressRow, TASKS_EVENT, COUNTS_METHOD, type TasksDoor } from './taskRow' //// Neoffice — the row « Tasks »
+import { tasksDoor, readCounts, loadDoor, pressRow, TASKS_EVENT, COUNTS_METHOD, type TasksDoor, NO_TASKS, type TaskCounts } from './taskRow' //// Neoffice — the row « Tasks »
 import { smsOn, readUnread, openSms, linkOfNotice, SMS_EVENT, UNREAD_METHOD } from './smsRow' //// Neoffice — the SMS conversations
 import { sumUnread } from './messagingRow' //// Neoffice — the business messaging, in the person's menu
 import { plainClick } from './navLink'
@@ -739,9 +739,10 @@ export function useApprovals(): { queue: ApprovalQueue | null; reread: () => voi
     return { queue, reread }
 }
 
-//// Neoffice — the menu's row « Tasks » (src/taskRow.ts): the number of what calls now, and the click that opens the drawer.
-/** `on`: this account has tasks. `now`: what calls today. `press`: the drawer comes, or goes when it was beside the page. */
-export function useTasks(): { on: boolean; now: number; press: () => void } {
+//// Neoffice — the menu's row « Tasks » (src/taskRow.ts): how many wait, and the click that opens the drawer.
+/** `on`: this account has tasks. `counts`: what waits, what is new, what is urgent. `press`: the drawer comes, or goes when it was
+ *  beside the page. */
+export function useTasks(): { on: boolean; counts: TaskCounts; press: () => void } {
     const w = window as unknown as { frappe?: { boot?: unknown }; neoTasks?: TasksDoor }
     const address = useRef(tasksDoor(w.frappe?.boot)).current
     const door = useRef(loadDoor(w, address, (src) => new Promise((resolve, reject) => {
@@ -751,22 +752,22 @@ export function useTasks(): { on: boolean; now: number; press: () => void } {
         el.onerror = () => { el.remove(); reject(new Error(src)) }
         document.head.appendChild(el)
     }))).current
-    const [now, setNow] = useState(0)
+    const [counts, setCounts] = useState<TaskCounts>(NO_TASKS)
     useEffect(() => {
         if (!address) return
         void door()
-        const watch = watchRow<number>({
+        const watch = watchRow<TaskCounts>({
             event: TASKS_EVENT,
-            read: async () => readNow(await api<unknown>(COUNTS_METHOD)),
+            read: async () => readCounts(await api<unknown>(COUNTS_METHOD)),
             refused: () => !refusedPolls.allows(pollKey(COUNTS_METHOD)),
             target: window,
             page: document,
-            onRead: (said) => setNow(said ?? 0),
+            onRead: (said) => setCounts(said ?? NO_TASKS),
         })
         return watch.stop
     }, [address, door])
     const press = useCallback(() => { void door().then(d => { if (d) pressRow(d) }) }, [door])
-    return { on: Boolean(address), now, press }
+    return { on: Boolean(address), counts, press }
 }
 
 //// Neoffice — the SMS conversations (smsRow.ts): whether this account has them, how many wait to be read, and their panel
