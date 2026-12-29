@@ -1676,6 +1676,10 @@ function activeSpace(input) {
   if (input.byRoute) return input.byRoute;
   return input.routeSpace && input.listed(input.routeSpace) ? input.routeSpace : void 0;
 }
+function publishedSpace(win) {
+  const tabs = win?.frappe?.neo_workspace_tabs;
+  return tabs?.app || null;
+}
 function spaceOfPage(input) {
   if (input.workspaceSpace) return input.workspaceSpace;
   if (!input.isDoctypeRoute && input.breadcrumbSpace) return input.breadcrumbSpace;
@@ -2555,10 +2559,8 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
       jq(document).off("page-change", onPage);
     };
   }, []);
-  const [tabSpaceApp, setTabSpaceApp] = useState3(() => {
-    const w = typeof window === "undefined" ? void 0 : window;
-    return w?.frappe?.neo_workspace_tabs?.app || null;
-  });
+  const readSpace = () => publishedSpace(typeof window === "undefined" ? void 0 : window);
+  const [tabSpaceApp, setTabSpaceApp] = useState3(readSpace);
   useEffect3(() => {
     const jq = typeof window === "undefined" ? void 0 : window.jQuery;
     if (!jq) return;
@@ -2567,6 +2569,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
       setTabSpaceApp(app || null);
     };
     jq(document).on("neo_space_change", onSpace);
+    setTabSpaceApp(readSpace());
     return () => {
       jq(document).off("neo_space_change", onSpace);
     };
