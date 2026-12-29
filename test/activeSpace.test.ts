@@ -5,7 +5,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { activeSpace, breadcrumbWorkspace, spaceOfPage } from '../src/activeSpace.ts'
+import { activeSpace, breadcrumbWorkspace, publishedSpace, spaceOfPage } from '../src/activeSpace.ts'
 
 const SPACES = ['Commercial', 'Finance', 'Paramètres', 'RH']
 const listed = (name: string) => SPACES.includes(name)
@@ -70,4 +70,17 @@ test('the tip of what each mode does shows above its button, not over the rows b
     const mode = source.slice(source.indexOf('<div className="nc-mode nc-iface-mode" data-track="mode"'), source.indexOf("className={cn('nc-display-btn'"))
     assert.match(mode, /tipProps\(tr\('Simple'\), modeHelp, true\)/)
     assert.match(mode, /tipProps\(tr\('Advanced'\), modeHelp, true\)/)
+})
+
+// 29.12: on Frappe 16 the theme draws the cockpit once the page is there, and the tab bar said « Salon » between the first
+// drawing and the moment the cockpit listened: the menu stayed on « Activités », the space of the page before.
+test('the space said while the cockpit was being drawn is read once it listens', () => {
+    assert.equal(publishedSpace({ frappe: { neo_workspace_tabs: { app: 'neosalon' } } }), 'neosalon')
+    assert.equal(publishedSpace({ frappe: { neo_workspace_tabs: null } }), null)
+    assert.equal(publishedSpace({ frappe: {} }), null)
+    assert.equal(publishedSpace(undefined), null)
+    const cockpit = readFileSync(new URL('../src/NeoCockpit.tsx', import.meta.url), 'utf8')
+    const listens = cockpit.indexOf("on('neo_space_change', onSpace)")
+    const reads = cockpit.indexOf('setTabSpaceApp(readSpace())')
+    assert.ok(listens > 0 && reads > listens, 'the space must be read after the listener is set')
 })

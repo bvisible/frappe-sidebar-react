@@ -30,6 +30,12 @@ export function activeSpace(input: ActiveSpaceInput): string | undefined {
     return input.routeSpace && input.listed(input.routeSpace) ? input.routeSpace : undefined
 }
 
+/** The space the theme's tab bar says the page is in, as it stands now (`frappe.neo_workspace_tabs`), or none. */
+export function publishedSpace(win: unknown): string | null {
+    const tabs = (win as { frappe?: { neo_workspace_tabs?: { app?: string | null } | null } } | undefined)?.frappe?.neo_workspace_tabs
+    return tabs?.app || null
+}
+
 /** The space a page belongs to when the tab bar names none, in this order:
  *  - the space of the workspace its route opens;
  *  - for a desk page (not a list, a form or a tree), the space of the workspace its breadcrumb declares: the breadcrumb

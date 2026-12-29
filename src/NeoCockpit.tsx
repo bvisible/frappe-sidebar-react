@@ -64,7 +64,7 @@ import { plainClick, dockTiles, nextPins, ownHome, pinRows, DOCK_MAX, type RailT
 //// Neoffice — who the cockpit offers « Bornes » to: the server's rule, from the boot (#896)
 import { canManageKiosks, type KioskBoot } from './kiosks'
 //// Neoffice — the space a page lights, from the page itself (maintenance#2813)
-import { activeSpace, breadcrumbWorkspace, spaceOfPage } from './activeSpace'
+import { activeSpace, breadcrumbWorkspace, publishedSpace, spaceOfPage } from './activeSpace'
 import { hasWebsite, type WebsiteBoot } from './website'
 //// Neoffice — what an app adds to the person's menu, from the boot (« My mail », frappe_webmail; 18.11.2026)
 import { runUserMenuEntry, userMenuEntries, type UserMenuBoot, type UserMenuEntry } from './userMenu'
@@ -968,10 +968,8 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
     //// A list several spaces show - the sales invoices in Commercial and in
     //// Finance - belongs to the space the reader is working in, not to the
     //// module of its doctype: the sidebar follows the tab bar.
-    const [tabSpaceApp, setTabSpaceApp] = useState<string | null>(() => {
-        const w = typeof window === 'undefined' ? undefined : (window as unknown as { frappe?: { neo_workspace_tabs?: { app?: string | null } | null } })
-        return w?.frappe?.neo_workspace_tabs?.app || null
-    })
+    const readSpace = () => publishedSpace(typeof window === 'undefined' ? undefined : window)
+    const [tabSpaceApp, setTabSpaceApp] = useState<string | null>(readSpace)
     useEffect(() => {
         const jq = typeof window === 'undefined' ? undefined
             : (window as unknown as { jQuery?: (el: unknown) => { on: (e: string, h: (...a: unknown[]) => void) => void; off: (e: string, h: (...a: unknown[]) => void) => void } }).jQuery
@@ -981,6 +979,9 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
             setTabSpaceApp(app || null)
         }
         jq(document).on('neo_space_change', onSpace)
+        //// Said while the cockpit was being drawn, before it listened (Frappe 16, where the theme mounts it once the page is
+        //// there): read again now, or the menu stayed on « Activités » under the salon's agenda (29.12.2026).
+        setTabSpaceApp(readSpace())
         return () => { jq(document).off('neo_space_change', onSpace) }
     }, [])
 
