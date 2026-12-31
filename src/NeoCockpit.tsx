@@ -67,7 +67,7 @@ import { canManageKiosks, type KioskBoot } from './kiosks'
 import { activeSpace, breadcrumbWorkspace, publishedSpace, spaceOfPage } from './activeSpace'
 import { hasWebsite, type WebsiteBoot } from './website'
 //// Neoffice — what an app adds to the person's menu, from the boot (« My mail », frappe_webmail; 18.11.2026)
-import { runUserMenuEntry, userMenuEntries, type UserMenuBoot, type UserMenuEntry } from './userMenu'
+import { accountPage, runUserMenuEntry, userMenuEntries, type UserMenuBoot, type UserMenuEntry } from './userMenu'
 //// Neoffice — the glow of a space's entry instead of a number (neo_sidebar_signal; Jérémy, 20.11.2026)
 import { afterPageChange, afterSignals, countIn, glowWords, lit, toMarkSeen, topUnseen, ARRIVAL_MS, type Glows, type SpaceSignals, type TopPhase } from './spaceSignals'
 //// Neoffice — the tabs of a space listed under its entry, at the reader's choice (24.11.2026)
@@ -3335,7 +3335,8 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
                             </div>}
                             {!deskless && <>
                             {prefsInMenu && <div className="sep" />}
-                            <button className="item" onClick={() => navigate('/app/user-profile')}><Settings size={16} /><span>{tr('Account settings')}</span></button>
+                            {/* //// Neoffice — the person's own record: Frappe 16 has no `user-profile` page any more (accountPage, userMenu.ts). */}
+                            <button className="item" onClick={() => { setUserMenuOpen(false); navigate(accountPage(currentUser())) }}><Settings size={16} /><span>{tr('Account settings')}</span></button>
                             {/* //// Neoffice — an app's own page for the person (« My mail »: their mailboxes and their signature), as the
                                 boot names it (userMenu.ts); its count, in the signal pill of the counts, says what waits for them. */}
                             {userMenu.filter((it) => it.place === 'apps').map(userMenuItem)}

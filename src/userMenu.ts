@@ -64,6 +64,13 @@ export function userMenuEntries(boot: UserMenuBoot | undefined): UserMenuEntry[]
     return out
 }
 
+/** The person's own record, where « Account settings » leads: their language, their display, their password (31.12.2026).
+ *  It opened Frappe's `user-profile` page, which Frappe 16 no longer has: a click led nowhere. The account's name is
+ *  written as an address: `navigate` opens it as one from another app, and the desk's router decodes it. */
+export function accountPage(user: string): string {
+    return '/app/user/' + encodeURIComponent(user)
+}
+
 const loaded: Record<string, Promise<void>> = {}
 
 function load(src: string): Promise<void> {

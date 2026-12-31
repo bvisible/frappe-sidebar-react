@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { resolveCall, userMenuEntries } from '../src/userMenu.ts'
+import { accountPage, resolveCall, userMenuEntries } from '../src/userMenu.ts'
 
 const MY_MAIL = {
     key: 'my_mail',
@@ -76,4 +76,17 @@ test('an address that is not a page of the desk is not one', () => {
     }
     // A word, never a sentence
     assert.equal(userMenuEntries({ neo_user_menu: [{ ...MY_SUBSCRIPTION, tag: 'x'.repeat(80) }] })[0].tag.length, 24)
+})
+
+test('« Account settings » opens the person\'s own record, whoever they are', () => {
+    assert.equal(accountPage('Administrator'), '/app/user/Administrator')
+    // An address the desk's router and a browser both read back as the account's name
+    const route = accountPage('marie+atelier@example.ch')
+    assert.equal(route, '/app/user/marie%2Batelier%40example.ch')
+    assert.deepEqual(route.split('/').map(decodeURIComponent), ['', 'app', 'user', 'marie+atelier@example.ch'])
+    const source = readFileSync(new URL('../src/NeoCockpit.tsx', import.meta.url), 'utf8')
+    const row = source.split('\n').find((line) => line.includes("tr('Account settings')")) || ''
+    assert.match(row, /navigate\(accountPage\(currentUser\(\)\)\)/)
+    // Frappe 16 has no such page: the click led nowhere
+    assert.ok(!source.includes('/app/user-profile'), 'no link to the page Frappe 16 no longer has')
 })
