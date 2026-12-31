@@ -1741,6 +1741,9 @@ function userMenuEntries(boot) {
   }
   return out;
 }
+function accountPage(user) {
+  return "/app/user/" + encodeURIComponent(user);
+}
 var loaded = {};
 function load(src) {
   if (!loaded[src]) {
@@ -4920,7 +4923,10 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
           ] }),
           !deskless && /* @__PURE__ */ jsxs2(Fragment3, { children: [
             prefsInMenu && /* @__PURE__ */ jsx3("div", { className: "sep" }),
-            /* @__PURE__ */ jsxs2("button", { className: "item", onClick: () => navigate("/app/user-profile"), children: [
+            /* @__PURE__ */ jsxs2("button", { className: "item", onClick: () => {
+              setUserMenuOpen(false);
+              navigate(accountPage(currentUser()));
+            }, children: [
               /* @__PURE__ */ jsx3(Settings, { size: 16 }),
               /* @__PURE__ */ jsx3("span", { children: tr("Account settings") })
             ] }),
