@@ -31,6 +31,7 @@ import {
     Wrench, Bell, ChevronsUpDown, LogOut, PanelLeftClose, PanelLeftOpen,
     Eye, EyeOff, Lock, UserPlus, Share2, Calendar, Smartphone, MonitorSmartphone, Pin, type LucideIcon,
     Folder, FilePen, ShieldAlert, Monitor, Sun, ChevronLeft, CreditCard,
+    Files, LayoutTemplate, Newspaper, Palette, Puzzle, LayoutPanelLeft, Blocks,
 } from 'lucide-react'
 import { cn } from './utils'
 import { NeoLogo } from './NeoLogo'
@@ -113,6 +114,11 @@ const lucideIconMap: Record<string, LucideIcon | typeof FiduciaryIcon> = {
     'external-link': ExternalLink, 'map-pin': MapPin,
     // //// Neoffice: the folders of a mailbox the webmail lends the cockpit (pageNav.ts, Neodesk plan W1) ////
     'folder': Folder, 'file-pen': FilePen, 'shield-alert': ShieldAlert,
+    // //// Neoffice: the rows of the site builder, the CRM and the shop's administration. A name that is not here is drawn as a
+    // plain circle: the four first rows of the builder had no icon of their own (31.12.2026) ////
+    'files': Files, 'image': Image, 'layout-template': LayoutTemplate, 'newspaper': Newspaper, 'palette': Palette,
+    'puzzle': Puzzle, 'house': Home, 'layout-panel-left': LayoutPanelLeft, 'target': Target, 'blocks': Blocks,
+    'circle': Circle,
 }
 
 // Legacy Frappe/Espresso icon names → Lucide (fallback for non-migrated workspaces)
