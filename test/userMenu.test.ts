@@ -87,6 +87,8 @@ test('« Account settings » opens the person\'s own record, whoever they are', 
     const source = readFileSync(new URL('../src/NeoCockpit.tsx', import.meta.url), 'utf8')
     const row = source.split('\n').find((line) => line.includes("tr('Account settings')")) || ''
     assert.match(row, /navigate\(accountPage\(currentUser\(\)\)\)/)
+    // On a phone the menu lies over the page: left open, the record came behind it and nothing seemed to happen
+    assert.match(row, /setMobileOpen\(false\)/)
     // Frappe 16 has no such page: the click led nowhere
     assert.ok(!source.includes('/app/user-profile'), 'no link to the page Frappe 16 no longer has')
 })
