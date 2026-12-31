@@ -4925,6 +4925,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
             prefsInMenu && /* @__PURE__ */ jsx3("div", { className: "sep" }),
             /* @__PURE__ */ jsxs2("button", { className: "item", onClick: () => {
               setUserMenuOpen(false);
+              setMobileOpen(false);
               navigate(accountPage(currentUser()));
             }, children: [
               /* @__PURE__ */ jsx3(Settings, { size: 16 }),
