@@ -133,7 +133,14 @@ import {
   Monitor,
   Sun,
   ChevronLeft,
-  CreditCard
+  CreditCard,
+  Files,
+  LayoutTemplate,
+  Newspaper,
+  Palette,
+  Puzzle,
+  LayoutPanelLeft,
+  Blocks
 } from "lucide-react";
 
 // src/utils.ts
@@ -2004,7 +2011,20 @@ var lucideIconMap = {
   // //// Neoffice: the folders of a mailbox the webmail lends the cockpit (pageNav.ts, Neodesk plan W1) ////
   "folder": Folder,
   "file-pen": FilePen,
-  "shield-alert": ShieldAlert
+  "shield-alert": ShieldAlert,
+  // //// Neoffice: the rows of the site builder, the CRM and the shop's administration. A name that is not here is drawn as a
+  // plain circle: the four first rows of the builder had no icon of their own (31.12.2026) ////
+  "files": Files,
+  "image": Image,
+  "layout-template": LayoutTemplate,
+  "newspaper": Newspaper,
+  "palette": Palette,
+  "puzzle": Puzzle,
+  "house": Home,
+  "layout-panel-left": LayoutPanelLeft,
+  "target": Target,
+  "blocks": Blocks,
+  "circle": Circle
 };
 var legacyIconMap = {
   "accounting": Calculator,
@@ -2278,6 +2298,10 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
   useEffect3(() => {
     if (openPanel) setMobileOpen(false);
   }, [openPanel]);
+  const help = onHelp && (() => {
+    setMobileOpen(false);
+    onHelp();
+  });
   useEffect3(() => {
     if (openPanel === "approvals" && !rowShown(approvals)) setOpenPanel(null);
   }, [openPanel, approvals]);
@@ -2390,9 +2414,9 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
   useEffect3(() => {
     const check = () => {
       const synk = document.querySelector(".nc-side .nc-synk .nc-count");
-      const help = document.querySelector(".nc-side .nc-help");
+      const help2 = document.querySelector(".nc-side .nc-help");
       setHiddenAlert(!!(synk && synk.textContent || document.querySelector(".nc-side .nc-synk .nc-sms-pip") || //// Neoffice — an SMS answered, behind the folded « … » (#4282)
-      help && (help.querySelector(".nc-count")?.textContent || help.classList.contains("nc-glow"))));
+      help2 && (help2.querySelector(".nc-count")?.textContent || help2.classList.contains("nc-glow"))));
     };
     const top = document.querySelector(".nc-side .nc-top");
     if (!top || typeof MutationObserver === "undefined") return;
@@ -3324,6 +3348,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
   }, [env, onNavigate]);
   const userMenuItem = (it) => /* @__PURE__ */ jsxs2("button", { className: "item", onClick: () => {
     setUserMenuOpen(false);
+    setMobileOpen(false);
     if (it.route) navigate(it.route);
     else void runUserMenuEntry(it).catch(() => void 0);
   }, children: [
@@ -3483,6 +3508,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
     });
   }, [setUserUiPref, applyColorModeToDom]);
   const openCalculator = () => {
+    setMobileOpen(false);
     window.frappe?.ui?.NeofficeCalculatorDialog?.show?.();
   };
   const triggerNora = () => {
@@ -3490,6 +3516,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
     else openNoraQuickChat();
   };
   const triggerBell = () => {
+    setMobileOpen(false);
     if (onBell) onBell();
     else navigate("/app/notification-log");
   };
@@ -3907,13 +3934,13 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
           ),
           simpleChrome && noraButton
         ] }) : /* @__PURE__ */ jsx3("span", { className: "nc-logo-slot", children: /* @__PURE__ */ jsx3(LogoLink, { onClick: goHome, href: homeHref, mark: true, height: 32 }) }),
-        !simpleChrome && showUtil("help") && (onHelp || spaPanels) && /* @__PURE__ */ jsxs2(
+        !simpleChrome && showUtil("help") && (help || spaPanels) && /* @__PURE__ */ jsxs2(
           "button",
           {
             className: "nc-iconbtn nc-help",
             ...!exp ? tipProps(tr("Help & Training")) : {},
             title: exp ? tr("Help & Training") : void 0,
-            onClick: onHelp || (() => setOpenPanel((p) => p === "help" ? null : "help")),
+            onClick: help || (() => setOpenPanel((p) => p === "help" ? null : "help")),
             children: [
               /* @__PURE__ */ jsx3(LifeBuoy, { size: 17, strokeWidth: 1.7 }),
               /* @__PURE__ */ jsx3("span", { className: "nc-count" })
@@ -4952,8 +4979,8 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
             ] }),
             !railOn && /* @__PURE__ */ jsxs2("button", { className: "item", onClick: () => {
               setUserMenuOpen(false);
-              if (onHelp) {
-                onHelp();
+              if (help) {
+                help();
               } else {
                 setOpenPanel("help");
               }

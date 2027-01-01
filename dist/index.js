@@ -1898,7 +1898,20 @@ var lucideIconMap = {
   // //// Neoffice: the folders of a mailbox the webmail lends the cockpit (pageNav.ts, Neodesk plan W1) ////
   "folder": import_lucide_react2.Folder,
   "file-pen": import_lucide_react2.FilePen,
-  "shield-alert": import_lucide_react2.ShieldAlert
+  "shield-alert": import_lucide_react2.ShieldAlert,
+  // //// Neoffice: the rows of the site builder, the CRM and the shop's administration. A name that is not here is drawn as a
+  // plain circle: the four first rows of the builder had no icon of their own (31.12.2026) ////
+  "files": import_lucide_react2.Files,
+  "image": import_lucide_react2.Image,
+  "layout-template": import_lucide_react2.LayoutTemplate,
+  "newspaper": import_lucide_react2.Newspaper,
+  "palette": import_lucide_react2.Palette,
+  "puzzle": import_lucide_react2.Puzzle,
+  "house": import_lucide_react2.Home,
+  "layout-panel-left": import_lucide_react2.LayoutPanelLeft,
+  "target": import_lucide_react2.Target,
+  "blocks": import_lucide_react2.Blocks,
+  "circle": import_lucide_react2.Circle
 };
 var legacyIconMap = {
   "accounting": import_lucide_react2.Calculator,
@@ -2172,6 +2185,10 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
   (0, import_react3.useEffect)(() => {
     if (openPanel) setMobileOpen(false);
   }, [openPanel]);
+  const help = onHelp && (() => {
+    setMobileOpen(false);
+    onHelp();
+  });
   (0, import_react3.useEffect)(() => {
     if (openPanel === "approvals" && !rowShown(approvals)) setOpenPanel(null);
   }, [openPanel, approvals]);
@@ -2284,9 +2301,9 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
   (0, import_react3.useEffect)(() => {
     const check = () => {
       const synk = document.querySelector(".nc-side .nc-synk .nc-count");
-      const help = document.querySelector(".nc-side .nc-help");
+      const help2 = document.querySelector(".nc-side .nc-help");
       setHiddenAlert(!!(synk && synk.textContent || document.querySelector(".nc-side .nc-synk .nc-sms-pip") || //// Neoffice — an SMS answered, behind the folded « … » (#4282)
-      help && (help.querySelector(".nc-count")?.textContent || help.classList.contains("nc-glow"))));
+      help2 && (help2.querySelector(".nc-count")?.textContent || help2.classList.contains("nc-glow"))));
     };
     const top = document.querySelector(".nc-side .nc-top");
     if (!top || typeof MutationObserver === "undefined") return;
@@ -3218,6 +3235,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
   }, [env, onNavigate]);
   const userMenuItem = (it) => /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("button", { className: "item", onClick: () => {
     setUserMenuOpen(false);
+    setMobileOpen(false);
     if (it.route) navigate(it.route);
     else void runUserMenuEntry(it).catch(() => void 0);
   }, children: [
@@ -3377,6 +3395,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
     });
   }, [setUserUiPref, applyColorModeToDom]);
   const openCalculator = () => {
+    setMobileOpen(false);
     window.frappe?.ui?.NeofficeCalculatorDialog?.show?.();
   };
   const triggerNora = () => {
@@ -3384,6 +3403,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
     else openNoraQuickChat();
   };
   const triggerBell = () => {
+    setMobileOpen(false);
     if (onBell) onBell();
     else navigate("/app/notification-log");
   };
@@ -3801,13 +3821,13 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
           ),
           simpleChrome && noraButton
         ] }) : /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "nc-logo-slot", children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(LogoLink, { onClick: goHome, href: homeHref, mark: true, height: 32 }) }),
-        !simpleChrome && showUtil("help") && (onHelp || spaPanels) && /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
+        !simpleChrome && showUtil("help") && (help || spaPanels) && /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
           "button",
           {
             className: "nc-iconbtn nc-help",
             ...!exp ? tipProps(tr("Help & Training")) : {},
             title: exp ? tr("Help & Training") : void 0,
-            onClick: onHelp || (() => setOpenPanel((p) => p === "help" ? null : "help")),
+            onClick: help || (() => setOpenPanel((p) => p === "help" ? null : "help")),
             children: [
               /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_lucide_react2.LifeBuoy, { size: 17, strokeWidth: 1.7 }),
               /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "nc-count" })
@@ -4846,8 +4866,8 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
             ] }),
             !railOn && /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("button", { className: "item", onClick: () => {
               setUserMenuOpen(false);
-              if (onHelp) {
-                onHelp();
+              if (help) {
+                help();
               } else {
                 setOpenPanel("help");
               }
