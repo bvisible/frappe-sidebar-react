@@ -89,6 +89,10 @@ const FIXTURE = (cockpit, pageNav) => `
         sidebar_pages: { pages: [] }, app_data: [] } }
     window.fetch = async () => new Response('{"message":[]}', { headers: { 'Content-Type': 'application/json' } })
     window.heard = []
+    window.hostOpened = []
+    window.mine = { open: () => window.hostOpened.push('mine') }
+    window.frappe.ui = { NeofficeCalculatorDialog: { show: () => window.hostOpened.push('calculator') } }
+    window.frappe.boot.neo_user_menu = [{ key: 'mine', label: 'My mail', icon: 'mail', call: 'mine.open' }]
     window.clicked = []
     window.deskOpened = 0
     // The desk's overlay opens once per gesture (its open() is idempotent: a ⌘G both opens it and focuses the box).
@@ -119,7 +123,9 @@ const FIXTURE = (cockpit, pageNav) => `
         { label: 'Dates of Neoffice', collapsed, count: '3 of ' + lists, onToggle: () => { window.clicked.push('fold'); window.lendCalendars(!collapsed, lists) },
             items: Array.from({ length: lists }, (_, i) => ({ label: 'List ' + i, color: '#1F7F86', dim: i > 2, onClick: () => {} })) },
     ] })
-    createRoot(document.getElementById('root')).render(createElement(NeoCockpit, { env: 'desk', layout: 'sidebar', utilities: [] }))
+    createRoot(document.getElementById('root')).render(createElement(NeoCockpit, { env: 'desk', layout: 'sidebar', utilities: window.UTILITIES || [],
+        // The desk's own panels: it opens them itself, the cockpit only calls.
+        onHelp: () => window.hostOpened.push('help'), onBell: () => window.hostOpened.push('bell') }))
     // The desk's own search, wired as frappe desk.js wires it: once, on the boxes it finds after the first render.
     const wire = () => {
         const boxes = document.querySelectorAll('.neocockpit .nc-search')
@@ -167,15 +173,15 @@ async function fixture() {
     return built
 }
 
-const PAGE = ({ folded, dark }) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+const PAGE = ({ folded, dark, utilities }) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'none'">
     <style>html, body { height: 100%; margin: 0 } body { display: flex; background: #f5f3ef }
       [data-theme="dark"] body { background: #1b1917 } #root { display: contents } #content { flex: 1; min-width: 0 }</style>
-    <script>window.FOLDED = ${Boolean(folded)}; window.DARK = ${Boolean(dark)}</script>
+    <script>window.FOLDED = ${Boolean(folded)}; window.DARK = ${Boolean(dark)}; window.UTILITIES = ${JSON.stringify(utilities || [])}</script>
     <div id="root"></div><main id="content" tabindex="-1"><button id="hit" style="width: 120px; height: 40px">Hit</button> NeoMail</main>
     <script src="/fixture.js"></script>`
 
-async function session({ width, height, mobile = false, folded = false, dark = false }, run) {
+async function session({ width, height, mobile = false, folded = false, dark = false, utilities = [] }, run) {
     assert.ok(chromium && existsSync(chromium), 'Chromium is required: set CHROME_BIN to an installed executable')
     const script = await fixture()
     const profile = await mkdtemp(path.join(tmpdir(), 'neoffice-page-dock-profile-'))
@@ -193,7 +199,7 @@ async function session({ width, height, mobile = false, folded = false, dark = f
                 const { requestId, request } = message.params
                 const url = new URL(request.url)
                 const body = url.origin === ORIGIN && url.pathname === '/fixture.js' ? script
-                    : url.origin === ORIGIN && url.pathname.startsWith('/app/') ? Buffer.from(PAGE({ folded, dark })) : null
+                    : url.origin === ORIGIN && url.pathname.startsWith('/app/') ? Buffer.from(PAGE({ folded, dark, utilities })) : null
                 if (body) {
                     send('Fetch.fulfillRequest', { requestId, responseCode: 200, body: body.toString('base64'), responseHeaders: [
                         { name: 'Content-Type', value: url.pathname.endsWith('.js') ? 'text/javascript' : 'text/html; charset=utf-8' }] },
@@ -627,5 +633,34 @@ test('on a phone, the title that folds and the gear are as tall as a finger', { 
         await click('.nc-mobilebar button')
         const sizes = await evaluate(`['.nc-drawer .nc-ctx-fold', '.nc-drawer .nc-ctx-headgear'].map((s) => Math.round(document.querySelector(s)?.getBoundingClientRect().height || 0))`)
         assert.ok(sizes.every((height) => height >= 44), JSON.stringify(sizes))
+    })
+})
+
+test('on a phone, what the menu opens in the page is not hidden behind the menu', { timeout: 90_000 }, async () => {
+    await session({ width: 390, height: 844, mobile: true, utilities: ['help', 'bell'] }, async ({ evaluate, painted, wait, click, clickAt }) => {
+        const drawerOpen = () => evaluate(`document.querySelector('.nc-overlay').classList.contains('open')`)
+        const named = (words) => evaluate(`(() => { const e = [...document.querySelectorAll('.item')].find((x) => x.innerText.trim() === ${JSON.stringify(words)} && x.getBoundingClientRect().width)
+            if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })()`)
+        const inMenu = (words) => async () => {
+            await click('.nc-drawer .nc-user')
+            await wait(250)
+            const at = await named(words)
+            assert.ok(at, `« ${words} » is in the person's menu`)
+            await clickAt(at)
+        }
+        for (const [what, press] of [
+            ['help', inMenu('tr:Documentation')], ['calculator', inMenu('tr:Calculator')], ['mine', inMenu('My mail')],
+            ['help', () => click('.nc-drawer .nc-help')], ['bell', () => click('.nc-drawer .nc-bell')],
+        ]) {
+            await evaluate('window.hostOpened.length = 0; true')
+            await click('.nc-mobilebar button')
+            await wait(350)
+            assert.equal(await drawerOpen(), true, 'the menu is open before the press')
+            await press()
+            await wait(350)
+            await painted()
+            assert.deepEqual(await evaluate('window.hostOpened'), [what], 'it is opened, once')
+            assert.equal(await drawerOpen(), false, `the menu is put away: « ${what} » is in sight`)
+        }
     })
 })

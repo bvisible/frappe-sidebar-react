@@ -548,6 +548,9 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
     //// Neoffice — the phone's drawer (z-index above the panels) hid the panel its own button opens: « Messages », « Help » and the
     //// calendar opened behind it and nothing seemed to happen (neoffice-maintenance#4282). It is put away as a panel comes.
     useEffect(() => { if (openPanel) setMobileOpen(false) }, [openPanel])
+    //// Neoffice — the desk opens its own help (onHelp), and the effect above never saw it: « Documentation » and the lifebuoy of the
+    //// phone's drawer opened it behind the drawer (01.01.2027). The bell, the calculator and the apps' entries do the same below.
+    const help = onHelp && (() => { setMobileOpen(false); onHelp() })
     //// Neoffice — the panel goes with its row: the last line answered somewhere else closes it (and it does not come back by itself)
     useEffect(() => { if (openPanel === 'approvals' && !rowShown(approvals)) setOpenPanel(null) }, [openPanel, approvals])
     //// Neoffice — the panel opens on fresh lines (a Vue app has no event to say the queue changed); skipped within 2 s of the last reading
@@ -1836,7 +1839,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
     //// Neoffice — one entry an app adds to the person's menu (userMenu.ts): its icon, its words, its tag, its count
     const userMenuItem = (it: UserMenuEntry) => (
         <button key={it.key} className="item" onClick={() => {
-            setUserMenuOpen(false)
+            setUserMenuOpen(false); setMobileOpen(false)
             if (it.route) navigate(it.route)
             else void runUserMenuEntry(it).catch(() => undefined)
         }}>
@@ -2062,11 +2065,11 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
         const deskTheme = mode === 'system' ? 'Automatic' : mode[0].toUpperCase() + mode.slice(1)
         setUserUiPref('desk_theme', deskTheme).catch(() => {})
     }, [setUserUiPref, applyColorModeToDom])
-    const openCalculator = () => { (window as unknown as FrappeWin).frappe?.ui?.NeofficeCalculatorDialog?.show?.() }
+    const openCalculator = () => { setMobileOpen(false); (window as unknown as FrappeWin).frappe?.ui?.NeofficeCalculatorDialog?.show?.() }
     // //// Neoffice — off the desk, the button opens her conversation in the desk's answering bar, through nora's door (noraLoader:
     // the door is the one loader of the bar and the conversation). The /app/nora-chat route never existed.
     const triggerNora = () => { if (onNora) onNora(); else openNoraQuickChat() }
-    const triggerBell = () => { if (onBell) onBell(); else navigate('/app/notification-log') }
+    const triggerBell = () => { setMobileOpen(false); if (onBell) onBell(); else navigate('/app/notification-log') }
     const switchFormWidth = useCallback((value: string) => {
         setFormWidth(value) // the [formWidth] effect applies the body class (mount + change)
         setUserUiPref('form_width', value).catch(() => {})
@@ -2471,9 +2474,9 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
                             <LogoLink onClick={goHome} href={homeHref} mark height={32} />
                         </span>
                     )}
-                    {!simpleChrome && showUtil('help') && (onHelp || spaPanels) && (
+                    {!simpleChrome && showUtil('help') && (help || spaPanels) && (
                         <button className="nc-iconbtn nc-help" {...(!exp ? tipProps(tr('Help & Training')) : {})} title={exp ? tr('Help & Training') : undefined}
-                            onClick={onHelp || (() => setOpenPanel(p => p === 'help' ? null : 'help'))}>
+                            onClick={help || (() => setOpenPanel(p => p === 'help' ? null : 'help'))}>
                             <LifeBuoy size={17} strokeWidth={1.7} /><span className="nc-count" />
                         </button>
                     )}
@@ -3359,7 +3362,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
                             {/* //// Neoffice — beside the rail (variant C, 21.10): « Documentation » (the lifebuoy's), « Home » (the
                                 logo's) and « View Website » (in « ⋯ ») leave, each a second door to what the menu already opens.
                                 « Customize the menu » left it too on 19.11: it is in the dock's « ⋯ », once. */}
-                            {!railOn &&<button className="item" onClick={() => { setUserMenuOpen(false); if (onHelp) { onHelp() } else { setOpenPanel('help') } }}><BookOpen size={16} /><span>{tr('Documentation')}</span></button>}
+                            {!railOn &&<button className="item" onClick={() => { setUserMenuOpen(false); if (help) { help() } else { setOpenPanel('help') } }}><BookOpen size={16} /><span>{tr('Documentation')}</span></button>}
                             {/* The menu closes first: it stayed open above the calculator's veil. */}
                             <button className="item" onClick={() => { setUserMenuOpen(false); openCalculator() }}><Calculator size={16} /><span>{tr('Calculator')}</span></button>
                             {!railOn && !homeOfItsOwn && <button className="item" onClick={() => navigate(homeUrl)}><Home size={16} /><span>{tr('Home')}</span></button>}
