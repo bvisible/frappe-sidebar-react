@@ -22,6 +22,17 @@ export function plainClick(e: ClickLike): boolean {
     return !e.defaultPrevented && (e.button ?? 0) === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey
 }
 
+/** A click the menu follows by itself, somewhere else than the link's own address: taken, it stops at the menu. The desk
+ *  follows every link of the page by its address too (frappe's router.js listens on the body, prevented or not), and that
+ *  second step lands after ours. Frappe 15 did nothing where the page was already the link's; Frappe 16 compares what
+ *  follows the « ? » as well, and led from a space's first list back to its entry page (01.01.2027). */
+export function takenByTheMenu(e: ClickLike & { preventDefault: () => void; stopPropagation: () => void }): boolean {
+    if (!plainClick(e)) return false
+    e.preventDefault()
+    e.stopPropagation()
+    return true
+}
+
 //// Neoffice — an account with no desk of its own (22.12.2026): who opens the shop's plugins and nothing else is sent back to the
 //// shop from every page of the desk, so the house of the dock turned in circles. neoffice_theme says it in the boot
 //// (shop_door.leave_out_the_desk, `neo_home_route`): the page that is this account's home.

@@ -2,9 +2,10 @@
 // The sidebar's entries are links: a plain click moves inside the page, every other click is the browser's - a new
 // tab from the right-click, ⌘-click or the middle button (21.10.2026). The rail lists the applications with a page,
 // and keeps the one on screen even when the reader's menu hides it.
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { plainClick, railTiles, dockTiles, nextPins, ownHome, pinRows, DOCK_DEFAULT, DOCK_MAX } from '../src/navLink.ts'
+import { plainClick, takenByTheMenu, railTiles, dockTiles, nextPins, ownHome, pinRows, DOCK_DEFAULT, DOCK_MAX } from '../src/navLink.ts'
 
 test('a plain click with the main button is the page\'s', () => {
     assert.equal(plainClick({ button: 0 }), true)
@@ -20,6 +21,34 @@ test('⌘, Ctrl, Shift and Alt leave the click to the browser', () => {
 test('the middle button and a click someone already handled are not the page\'s', () => {
     assert.equal(plainClick({ button: 1 }), false)
     assert.equal(plainClick({ button: 0, defaultPrevented: true }), false)
+})
+
+//// Neoffice — a click on a link of the page as the desk hears it: the entry first, then Frappe's own listener on the body, which
+//// follows the address whether the click was prevented or not (frappe/public/js/frappe/router.js).
+function clickOnTheMenu(entry: (e: any) => void, keys = {}) {
+    const steps: string[] = []
+    let stopped = false
+    const e = { button: 0, defaultPrevented: false, ...keys, preventDefault() { this.defaultPrevented = true }, stopPropagation() { stopped = true } }
+    entry({ ...e, preventDefault: () => e.preventDefault(), stopPropagation: () => e.stopPropagation(), go: (to: string) => steps.push(to) })
+    if (!stopped && !(keys as { metaKey?: boolean }).metaKey) steps.push('/app/neohotel')
+    return steps
+}
+
+test('a space of Simple mode opens once, on its first tab: the desk does not follow the link after the menu', () => {
+    const entry = (e: any) => { if (takenByTheMenu(e)) e.go('/desk/neohotel?tab=today') }
+    assert.deepEqual(clickOnTheMenu(entry), ['/desk/neohotel?tab=today'])
+    // the same entry, its click only prevented: what led back to the space's entry page on Frappe 16
+    const before = (e: any) => { if (plainClick(e)) { e.preventDefault(); e.go('/desk/neohotel?tab=today') } }
+    assert.deepEqual(clickOnTheMenu(before), ['/desk/neohotel?tab=today', '/app/neohotel'])
+})
+
+test('⌘-click on a space of Simple mode is the browser\'s: nothing is taken, nothing is stopped', () => {
+    assert.deepEqual(clickOnTheMenu((e) => { if (takenByTheMenu(e)) e.go('/desk/neohotel?tab=today') }, { metaKey: true }), [])
+})
+
+test('the entries of Simple mode take their click that way', () => {
+    const source = readFileSync(new URL('../src/NeoCockpit.tsx', import.meta.url), 'utf8')
+    assert.match(source, /href=\{sp\.route\} onClick=\{\(e\) => \{ if \(takenByTheMenu\(e\)\) goSimpleSpace\(sp\) \}\}/)
 })
 
 const TILES = [

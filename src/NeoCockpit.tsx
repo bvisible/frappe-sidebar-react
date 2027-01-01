@@ -61,7 +61,7 @@ import { getPageNav, subscribePageNav, shownPageNav, dockOf, searchOf, createQue
 //// Neoffice — the module card of a lent navigation and of a standalone application (src/moduleCard.ts)
 import { moduleCardOf, deskOnScreen } from './moduleCard'
 //// Neoffice — the entries are links (src/navLink.ts, 21.10), and the applications' dock at the foot of the menu (19.11)
-import { plainClick, dockTiles, nextPins, ownHome, pinRows, DOCK_MAX, type RailTile } from './navLink'
+import { plainClick, takenByTheMenu, dockTiles, nextPins, ownHome, pinRows, DOCK_MAX, type RailTile } from './navLink'
 //// Neoffice — who the cockpit offers « Bornes » to: the server's rule, from the boot (#896)
 import { canManageKiosks, type KioskBoot } from './kiosks'
 //// Neoffice — the space a page lights, from the page itself (maintenance#2813)
@@ -1485,6 +1485,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
     //// A space of Simple mode opens on its first essential tab, the way its tab bar does (neoffice_theme
     //// workspace_tabs.js); its route is the way in when the page cannot.
     const goSimpleSpace = (sp: SimpleSpace) => {
+        closeMenus()
         setMobileOpen(false)
         const w = window as unknown as { frappe?: { neo_open_space?: (space: string) => boolean } }
         if (env === 'desk' && typeof w.frappe?.neo_open_space === 'function' && w.frappe.neo_open_space(sp.space)) return
@@ -2787,7 +2788,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = '/app/home', onNora, o
                             <a key={sp.app} className={cn('nc-navitem', active && 'active')}
                                 title={exp ? titleOf(sp.app, sp.label) : undefined} {...(!exp ? tipProps(sp.label, wordsOf(sp.app)) : {})}
                                 aria-label={wordsOf(sp.app) ? titleOf(sp.app, sp.label) : undefined}
-                                {...linkTo(sp.route, () => goSimpleSpace(sp))}>
+                                href={sp.route} onClick={(e) => { if (takenByTheMenu(e)) goSimpleSpace(sp) }}>{/* //// Neoffice — its click stops at the menu: navLink.ts says why */}
                                 <span className="ni">
                                     {/* //// Neoffice — the space's glow (neo_sidebar_signal, 20.11.2026) */}
                                     {haloOf(sp.app)}
