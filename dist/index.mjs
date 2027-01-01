@@ -509,6 +509,12 @@ function sumUnread(message) {
 function plainClick(e) {
   return !e.defaultPrevented && (e.button ?? 0) === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
 }
+function takenByTheMenu(e) {
+  if (!plainClick(e)) return false;
+  e.preventDefault();
+  e.stopPropagation();
+  return true;
+}
 function ownHome(boot) {
   const route = boot?.neo_home_route;
   return typeof route === "string" && /^\/(?![/\\])/.test(route) ? route : null;
@@ -3015,6 +3021,7 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
     });
   };
   const goSimpleSpace = (sp) => {
+    closeMenus();
     setMobileOpen(false);
     const w = window;
     if (env === "desk" && typeof w.frappe?.neo_open_space === "function" && w.frappe.neo_open_space(sp.space)) return;
@@ -4327,7 +4334,10 @@ function NeoCockpit({ env: envProp, onNavigate, homeUrl = "/app/home", onNora, o
                   title: exp ? titleOf(sp.app, sp.label) : void 0,
                   ...!exp ? tipProps(sp.label, wordsOf(sp.app)) : {},
                   "aria-label": wordsOf(sp.app) ? titleOf(sp.app, sp.label) : void 0,
-                  ...linkTo(sp.route, () => goSimpleSpace(sp)),
+                  href: sp.route,
+                  onClick: (e) => {
+                    if (takenByTheMenu(e)) goSimpleSpace(sp);
+                  },
                   children: [
                     /* @__PURE__ */ jsxs2("span", { className: "ni", children: [
                       haloOf(sp.app),
